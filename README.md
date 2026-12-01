@@ -253,6 +253,20 @@ suntropy inventory panels delete <id>
 #   kits, charger-kits, heatpump-kits, manufacturers
 ```
 
+**Equipment catalogue (search manufacturer devices and import them with their datasheet):**
+
+```bash
+# Power units: panels W (peak), inverters kW (nominal), batteries kWh (capacity)
+suntropy inventory catalog search panels --brand jinko --min-power 430 --max-power 450
+suntropy inventory catalog search inverters --brand huawei --model SUN2000 --limit 10 --offset 10
+suntropy inventory catalog search batteries --brand byd --fields catalogId,model,capacity,specs
+
+# Import into the inventory (datasheet checked; warnings do not block). Twice is not an error.
+suntropy inventory catalog import panels <catalogId>
+# Imported devices only accept costPerUnit, active (and price for batteries)
+suntropy inventory panels update <inventoryId> --data '{"costPerUnit":95}'
+```
+
 **Kit assembly (create kit components first, then assemble):**
 
 ```bash
@@ -720,6 +734,7 @@ Agent skills (prompt templates) are available in the [`suntropy-cli-skills`](htt
 Available skills:
 - **suntropy-cli** - Complete CLI reference
 - **solar-study** - End-to-end solar study creation workflow
+- **inventory-catalog** - Search the equipment catalogue and import panels, inverters and batteries with their datasheet
 - **inventory-create** - Create inventory items (panels, inverters, batteries, etc.)
 - **inventory-create-kit** - Create kits with components and custom assets
 - **satvolt-cli** - `suntropy satvolt` command reference
