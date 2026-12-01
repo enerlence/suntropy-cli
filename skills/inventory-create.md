@@ -1,5 +1,7 @@
 Crea elementos en el inventario de Suntropy usando la CLI. El inventario incluye: paneles solares, inversores, baterías, cargadores VE, aerotermias, equipos personalizados (custom assets) y kits.
 
+> Si es un panel, inversor o batería comercial, búscalo antes en el catálogo de equipos ([[inventory-catalog]]): se importa con la ficha técnica completa y comprobada, sin escribirla a mano.
+
 ## Parámetros de entrada
 
 Pregunta al usuario qué tipo de elemento quiere crear. Si no especifica, pregunta.

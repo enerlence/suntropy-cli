@@ -11,7 +11,7 @@ El código está en `src/api/`:
 
 - `core.ts`: `operation({ v1, v2 })`, `invoke(op, opts, input)` y los constructores `v1(…)`, `v2(…)` y `custom(…)`;
 - `translate.ts`: traducciones comunes (desenvolver `data`, `v2Range`/`v2All` para paginar, borrados, referencias `{ idX }` → `xId`, `identifier` ↔ `name`, `clientId` del JWT);
-- `ops/studies.ts`, `ops/reference.ts`, `ops/inventory.ts` y `ops/settings.ts`: las rutas por dominio. `ops/index.ts` (`allOperations()`) las lista todas: 138 operaciones, 135 con v1 y v2 y 3 sólo v1.
+- `ops/studies.ts`, `ops/reference.ts`, `ops/inventory.ts` y `ops/settings.ts`: las rutas por dominio. `ops/index.ts` (`allOperations()`) las lista todas: 140 operaciones, 137 con v1 y v2 y 3 sólo v1.
 
 Las rutas v1 son relativas al servicio; las v2, a `/api/v2`. El contrato de referencia es `contrato-v2-paridad-cli.md` (fase 1); los números de fila (A1, B-7, C13…) son los suyos.
 
@@ -103,6 +103,8 @@ Resto del inventario:
 |---|---|---|---|
 | `inventory manufacturers list` | GET `/solar/manufacturers` | GET `/inventory/manufacturers` (todas las páginas) | B-62 |
 | `inventory manufacturers create` | POST `/solar/manufacturers` | POST `/inventory/manufacturers` | B-63 |
+| `inventory catalog search <panels\|inverters\|batteries>` | GET `/solar/inventory-catalog/search` (`type`, `page`/`pageSize`; el item se traduce a la forma v2) | GET `/inventory/catalog/<recurso>` (`limit`/`offset`, offset múltiplo de limit) | catálogo |
+| `inventory catalog import <recurso> <catalogId>` | POST `/solar/inventory-catalog/import` (`{ type, externalId }`; salida `{ item, added, validation }`) | POST `/inventory/catalog/<recurso>/<catalogId>/import` (body vacío) | catálogo |
 | `inventory custom-fields list\|get\|create\|update\|delete` | `/solar/custom-asset/custom-field/{all, id/:id, , :id, :id}` | `/inventory/custom-fields[/:id]` (list: todas las páginas; update: PATCH) | B-64…B-68 |
 | `inventory kits archive` | PUT `/solar/solar-kits/archive/:id` | POST `/inventory/kits/:id/archive`. Salida `{ idSolarKit, active: false }` | B-75 |
 | `inventory kits assemble` | Validación: POST `/solar-kits/solar-panels/filter`, GET `/solar-kits/inverters`, GET `/solar-battery/:id`; alta: POST `/solar-kits` | Validación: GET `/inventory/kit-panels/:id`, `/kit-inverters/:id`, `/batteries/:id`; alta: POST `/inventory/kits` con ids | B-74 |
