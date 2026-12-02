@@ -139,3 +139,41 @@ test('battery-studies set-curves: reads the study, sets the curves and saves it'
     },
   });
 });
+
+test('battery-studies set-battery: reads the inventory battery and the study, saves the choice', async () => {
+  const battery = { batteryId: 5, name: 'LUNA2000-10', capacity: 10, isModular: false, costPerUnit: 4500 };
+  const study = { _id: ID, name: 'Ana', clientDetails: {}, batteriesConfiguration: { strategy: 'selfConsumption' } };
+  let savedV1: any;
+  let savedV2: any;
+  await parity({
+    name: 'set battery',
+    args: ['battery-studies', 'set-battery', ID, '--battery-id', '5', '--strategy', 'timeOfUse'],
+    v1: {
+      'GET /solar/solar-battery/5': battery,
+      [`GET /solar/battery-study/findById/${ID}`]: study,
+      'POST /solar/battery-study': (req: any) => ((savedV1 = req.body), { batteryStudyId: ID }),
+    },
+    v2: {
+      'GET /api/v2/inventory/batteries/5': env({ id: 5, name: 'LUNA2000-10', capacity: 10, isModular: false, costPerUnit: 4500 }),
+      [`GET /api/v2/studies/batteries/${ID}`]: study,
+      [`PUT /api/v2/studies/batteries/${ID}`]: (req: any) => ((savedV2 = req.body), { batteryStudyId: ID }),
+    },
+    expectV1: [
+      { method: 'GET', path: '/solar/solar-battery/5' },
+      { method: 'POST', path: '/solar/battery-study' },
+    ],
+    expectV2: [
+      { method: 'GET', path: '/api/v2/inventory/batteries/5' },
+      { method: 'PUT', path: `/api/v2/studies/batteries/${ID}` },
+    ],
+    check: (o) => {
+      assert.equal(o.battery.capacityKwh, 10);
+      assert.equal(o.strategy, 'timeOfUse');
+    },
+  });
+  for (const body of [savedV1, savedV2]) {
+    assert.equal(body.batteriesConfiguration.capacity, 10);
+    assert.equal(body.batteriesConfiguration.strategy, 'timeOfUse');
+    assert.equal(body.batteriesConfiguration.batteries.name, 'LUNA2000-10');
+  }
+});

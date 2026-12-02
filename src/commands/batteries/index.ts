@@ -15,6 +15,8 @@ import {
   type BatterySource,
 } from '../../api/ops/batteries.js';
 import { getGlobalOpts } from '../inventory/factory.js';
+import { inventoryOps } from '../../api/ops/inventory.js';
+import { RESOURCES } from '../inventory/resources.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const OBJECT_ID = /^[a-fA-F0-9]{24}$/;
@@ -225,6 +227,57 @@ export function registerBatteryStudiesCommands(program: Command): void {
             hasSolarInstallation: study.hasSolarInstallation,
             consumptionDays: study.consumption?.days?.length ?? 0,
             productionDays: study.uploadedProductionCurve?.productionFileCurve?.days?.length ?? 0,
+          },
+          global,
+        );
+      } catch (err) {
+        outputError(handleApiError(err));
+      }
+    });
+
+  studies
+    .command('set-battery <batteryStudyId>')
+    .description(
+      'Choose the battery of a saved battery study and save it: a battery of the inventory (import a catalogue one first with ' +
+        '`suntropy inventory catalog import batteries <catalogId>`), its capacity for modular batteries and, optionally, the management ' +
+        'strategy. The app recalculates the results when the study is opened (Alexandria: sync_battery_study).',
+    )
+    .requiredOption('--battery-id <n>', 'Battery of the inventory', num('--battery-id', { min: 1, integer: true }))
+    .option('--capacity <kWh>', 'Capacity to use (modular batteries: one of its availableCapacities)', num('--capacity'))
+    .option('--strategy <name>', BATTERY_STRATEGIES.filter((s) => s !== 'optimal').join(' | '),
+      oneOf('--strategy', ['selfConsumption', 'timeOfUse', 'solarTimeOfUse', 'peakShaving'] as const))
+    .action(async (id: string, opts) => {
+      try {
+        const global = getGlobalOpts(studies);
+        const cfg = RESOURCES.find((r) => r.name === 'batteries')!;
+        const found: any = await invoke(inventoryOps(cfg).get, global, { id: String(opts.batteryId) });
+        if (!found) throw new InvalidArgumentError(`battery ${opts.batteryId} not found in the inventory`);
+        // The v2 inventory names the id `id`; the study (and the app) read `batteryId`.
+        const battery = { ...found, batteryId: found.batteryId ?? found.id ?? opts.batteryId };
+        const study = await invoke(BATTERY_STUDIES.get, global, { id: studyId(id) });
+        const capacity = opts.capacity ?? (battery.isModular ? undefined : battery.capacity);
+        if (battery.isModular && capacity === undefined) {
+          throw new InvalidArgumentError('this battery is modular: give --capacity (one of its availableCapacities)');
+        }
+        study.batteriesConfiguration = {
+          initialCapacityPercentage: 100,
+          maxCapacityPercentage: 100,
+          minCapacityPercentage: 0,
+          ...(study.batteriesConfiguration || {}),
+          batteries: battery,
+          capacity,
+          includedModules: [],
+          ...(opts.strategy ? { strategy: opts.strategy } : {}),
+        };
+        study.batteriesEnergyBalance = undefined;
+        study.batteriesResults = undefined;
+        const saved = await invoke(BATTERY_STUDIES.save, global, { id, study });
+        output(
+          {
+            batteryStudyId: id,
+            saved: Boolean(saved),
+            battery: { batteryId: battery.batteryId, name: battery.name, capacityKwh: capacity },
+            strategy: study.batteriesConfiguration.strategy ?? null,
           },
           global,
         );
