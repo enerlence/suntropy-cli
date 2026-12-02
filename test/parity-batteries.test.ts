@@ -177,3 +177,37 @@ test('battery-studies set-battery: reads the inventory battery and the study, sa
     assert.equal(body.batteriesConfiguration.batteries.name, 'LUNA2000-10');
   }
 });
+
+test('consumption plant-curves --fill synthetic: fill and coordinates reach Connect; the summary says what was estimated', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plant-curves-'));
+  const PLANT = 'huawei:b5e3b6a9:NE=1';
+  const synthetic = { realDays: 0, partialDays: 0, syntheticDays: 2, estimated: [{ from: '2025-01-01', to: '2025-01-02' }], methods: { standard_profile: 2 } };
+  const r = {
+    plantId: PLANT,
+    from: '2025-01-01',
+    to: '2025-01-02',
+    synthetic: true,
+    syntheticNote: 'Hours estimated with the Suntropy model.',
+    curves: {
+      consumption: { available: true, days: [{ date: '2025-01-01', unit: 'kWh', valuesList: { '1': 1 } }], totalKwh: 40, missingHours: 0, synthetic },
+    },
+    notes: [],
+  };
+  const path = `/integrations/monitoring/plants/${encodeURIComponent(PLANT)}/study-curves`;
+  const pathV2 = `/api/v2/connect/monitoring/plants/${encodeURIComponent(PLANT)}/study-curves`;
+  await parity({
+    name: 'plant curves synthetic',
+    args: ['consumption', 'plant-curves', PLANT, '--from', '2025-01-01', '--to', '2025-01-02', '--metrics', 'consumption', '--fill', 'synthetic', '--lat', '43.4', '--lon', '-3.87', '--out-dir', dir],
+    v1: { [`GET ${path}`]: r },
+    v2: { [`GET ${pathV2}`]: env(r) },
+    expectV1: [{ method: 'GET', path, query: { fill: 'synthetic', latitude: '43.4', longitude: '-3.87', metrics: 'consumption' } }],
+    expectV2: [{ method: 'GET', path: pathV2, query: { fill: 'synthetic', latitude: '43.4', longitude: '-3.87' } }],
+    check: (o) => {
+      assert.equal(o.synthetic, true);
+      assert.match(o.syntheticNote, /Suntropy model/);
+      assert.deepEqual(o.curves.consumption.synthetic, synthetic);
+      assert.equal(o.curves.consumption.missingHours, 0);
+    },
+  });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'consumption.json'), 'utf-8')), { days: r.curves.consumption.days });
+});

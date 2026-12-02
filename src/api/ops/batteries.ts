@@ -43,17 +43,19 @@ export interface OptimizeInput extends BatterySource {
 
 /** The engine runs a year hour by hour for each battery or capacity: give it time. */
 const SLOW = 120000;
+/** A year of plant curves with the missing hours rebuilt (several model runs on the server). */
+const SYNTHETIC = 240000;
 
 const bodyOf = (input: Json) => Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
 
 /** Connect's REST API with the user's Suntropy credential (v1 side). */
-async function connect(ctx: Ctx, path: string, query: Record<string, unknown>): Promise<any> {
+async function connect(ctx: Ctx, path: string, query: Record<string, unknown>, timeout = SLOW): Promise<any> {
   const base = resolveGateway(undefined, (ctx.profile as any)?.connect?.gateway);
   const params = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
   const res = await axios.get(`${base}${path}`, {
     params,
     headers: { Authorization: `Bearer ${ctx.token}` },
-    timeout: SLOW,
+    timeout,
   });
   return res.data;
 }
@@ -128,10 +130,13 @@ export const REAL_CURVES = {
       v2: custom(async (ctx, q) => (await send(ctx, 'get', '/connect/consumption/curve', { query: q, timeout: SLOW }))?.data),
     },
   ),
-  plantCurves: operation<{ plantId: string; from: string; to: string; metrics?: string }, Json>('curves.plant', {
-    v1: custom(async (ctx, { plantId, ...q }) => connect(ctx, `/integrations/monitoring/plants/${encodeURIComponent(plantId)}/study-curves`, q)),
+  plantCurves: operation<
+    { plantId: string; from: string; to: string; metrics?: string; fill?: 'synthetic'; latitude?: number; longitude?: number },
+    Json
+  >('curves.plant', {
+    v1: custom(async (ctx, { plantId, ...q }) => connect(ctx, `/integrations/monitoring/plants/${encodeURIComponent(plantId)}/study-curves`, q, SYNTHETIC)),
     v2: custom(async (ctx, { plantId, ...q }) =>
-      (await send(ctx, 'get', `/connect/monitoring/plants/${encodeURIComponent(plantId)}/study-curves`, { query: q, timeout: SLOW }))?.data,
+      (await send(ctx, 'get', `/connect/monitoring/plants/${encodeURIComponent(plantId)}/study-curves`, { query: q, timeout: SYNTHETIC }))?.data,
     ),
   }),
 };

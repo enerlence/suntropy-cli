@@ -431,17 +431,41 @@ export function registerRealCurveCommands(consumption: Command): void {
     .description(
       'Hourly curves of a plant monitored in Suntropy Connect (up to 400 days) in the curve format of studies: consumption, pv_yield and, ' +
         'if measured, grid and battery flows. Read a month at a time (~13 reads for a year, same quotas as `connect energy`). With --out-dir ' +
-        'each metric goes to <metric>.json and only a summary is printed.',
+        'each metric goes to <metric>.json and only a summary is printed. With --fill synthetic the hours without data of consumption ' +
+        'and pv_yield are rebuilt from the real daily totals (each day adds up to its measured total; real hours are kept): use it when ' +
+        'the brand cannot give a year by hour (Huawei: no hourly consumption and a small daily quota) and tell the user which days ' +
+        'are estimated (`synthetic` in each curve, `syntheticNote`).',
     )
     .requiredOption('--from <YYYY-MM-DD>', 'First day', date('--from'))
     .requiredOption('--to <YYYY-MM-DD>', 'Last day, inclusive', date('--to'))
     .option('--metrics <list>', `Comma-separated: ${PLANT_CURVE_METRICS.join(', ')}`, 'consumption,pv_yield')
+    .option('--fill <mode>', 'synthetic: rebuild the missing hours of consumption and pv_yield from the real daily totals')
+    .option('--lat <deg>', 'With --fill synthetic: plant latitude, when the manufacturer has no coordinates')
+    .option('--lon <deg>', 'With --fill synthetic: plant longitude')
     .option('--out-dir <dir>', 'Write each curve to <dir>/<metric>.json')
     .action(async (plantId: string, opts) => {
       try {
         const global = getGlobalOpts(consumption);
         for (const m of String(opts.metrics).split(',')) oneOf('--metrics', PLANT_CURVE_METRICS)(m.trim());
-        const r: any = await invoke(REAL_CURVES.plantCurves, global, { plantId, from: opts.from, to: opts.to, metrics: opts.metrics });
+        if (opts.fill !== undefined) oneOf('--fill', ['synthetic'])(opts.fill);
+        if ((opts.lat === undefined) !== (opts.lon === undefined)) throw new Error('--lat and --lon go together');
+        const coord = (v: unknown, max: number, name: string) => {
+          if (v === undefined) return undefined;
+          const n = Number(v);
+          if (!Number.isFinite(n) || Math.abs(n) > max) throw new Error(`${name} must be a number between -${max} and ${max}`);
+          return n;
+        };
+        const latitude = coord(opts.lat, 90, '--lat');
+        const longitude = coord(opts.lon, 180, '--lon');
+        if (latitude !== undefined && !opts.fill) throw new Error('--lat/--lon only apply with --fill synthetic');
+        const r: any = await invoke(REAL_CURVES.plantCurves, global, {
+          plantId,
+          from: opts.from,
+          to: opts.to,
+          metrics: opts.metrics,
+          ...(opts.fill ? { fill: opts.fill } : {}),
+          ...(latitude !== undefined ? { latitude, longitude } : {}),
+        });
         if (!opts.outDir) return output(r, global);
         mkdirSync(opts.outDir, { recursive: true });
         const curves: Record<string, unknown> = {};
@@ -452,9 +476,18 @@ export function registerRealCurveCommands(consumption: Command): void {
           }
           const file = join(opts.outDir, `${metric}.json`);
           writeJson(file, { days: curve.days });
-          curves[metric] = { file, days: curve.days?.length ?? 0, totalKwh: curve.totalKwh, missingHours: curve.missingHours };
+          curves[metric] = {
+            file,
+            days: curve.days?.length ?? 0,
+            totalKwh: curve.totalKwh,
+            missingHours: curve.missingHours,
+            ...(curve.synthetic ? { synthetic: curve.synthetic } : {}),
+          };
         }
-        output({ plantId, from: r.from, to: r.to, curves, notes: r.notes }, global);
+        const extra = Object.fromEntries(
+          ['partial', 'missingDays', 'daysFromCache', 'retryAfterSeconds', 'synthetic', 'syntheticNote'].filter((k) => r[k] !== undefined).map((k) => [k, r[k]]),
+        );
+        output({ plantId, from: r.from, to: r.to, ...extra, curves, notes: r.notes }, global);
       } catch (err) {
         outputError(handleApiError(err));
       }
