@@ -100,6 +100,8 @@ async function runWith(c: Case, token: string, routes: Record<string, Route>) {
     const r = await runCli(['--server', `${srv.url}/`, ...c.args, '--format', 'json'], {
       HOME: home,
       SUNTROPY_GATEWAY_URL: srv.url,
+      // Connect's REST API (v1 side of the real-curve commands) on the same fake server.
+      SUNTROPY_CONNECT_GATEWAY: srv.url,
     });
     return { ...r, requests: [...srv.requests] };
   } finally {

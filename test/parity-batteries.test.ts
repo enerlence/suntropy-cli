@@ -1,0 +1,141 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { env, page, parity } from './parity-helpers.js';
+
+const ID = '6b0fe72206c8558e436c3ec8';
+const SIMULATION = {
+  capacityKwh: 5,
+  tariffPeriods: true,
+  selectedStrategy: 'timeOfUse',
+  annualSavingsByStrategy: { timeOfUse: 180, peakShaving: 150, optimal: 210 },
+  summary: {
+    selectedStrategy: 'timeOfUse',
+    baseline: { gridImportKwh: 4000, gridExportKwh: 0, energyCost: 700 },
+    strategies: {
+      selfConsumption: { available: false, unavailableReason: 'noProduction' },
+      timeOfUse: { available: true, gridImportKwh: 4100, gridExportKwh: 0, chargeFromGridKwh: 1500, dischargeKwh: 1350, equivalentCycles: 270 },
+    },
+  },
+  curves: { gridChargeCurve: { days: [] } },
+};
+
+test('battery-studies simulate: v1 /api/batteries/simulation, v2 /calculations/battery-simulation, same summary', () =>
+  parity({
+    name: 'battery simulate',
+    args: ['battery-studies', 'simulate', '--study', ID, '--capacity', '5', '--strategies', 'timeOfUse,peakShaving,optimal'],
+    v1: { 'POST /solar/api/batteries/simulation': SIMULATION },
+    v2: { 'POST /api/v2/calculations/battery-simulation': env(SIMULATION) },
+    expectV1: [
+      {
+        method: 'POST',
+        path: '/solar/api/batteries/simulation',
+        body: { studyId: ID, battery: { capacityKwh: 5 }, strategies: ['timeOfUse', 'peakShaving', 'optimal'] },
+      },
+    ],
+    expectV2: [{ method: 'POST', path: '/api/v2/calculations/battery-simulation' }],
+    check: (o) => {
+      assert.equal(o.selectedStrategy, 'timeOfUse');
+      assert.equal(o.annualSavingsByStrategy.timeOfUse, 180);
+      assert.deepEqual(o.unavailable, { selfConsumption: 'noProduction' });
+      assert.equal(o.selected.chargeFromGridKwh, 1500);
+      assert.equal(o.curves, undefined, 'no curves without --full');
+    },
+  }).then(() => undefined));
+
+test('battery-studies optimize: criterion, goal and mode reach the API; points are summarised', () => {
+  const r = { criterion: 'payback', goal: 'maximize', mode: 'capacity', optimal: { capacity: 7.5 }, points: [{ capacity: 2.5 }, { capacity: 5 }], inventory: [], catalog: [{ catalogId: '1' }] };
+  return parity({
+    name: 'battery optimize',
+    args: ['battery-studies', 'optimize', '--study', ID, '--criterion', 'payback'],
+    v1: { 'POST /solar/api/batteries/optimization': r },
+    v2: { 'POST /api/v2/calculations/battery-optimization': env(r) },
+    expectV1: [{ method: 'POST', path: '/solar/api/batteries/optimization', body: { studyId: ID, criterion: 'payback', goal: 'maximize', mode: 'capacity' } }],
+    expectV2: [{ method: 'POST', path: '/api/v2/calculations/battery-optimization' }],
+    check: (o) => {
+      assert.equal(o.optimal.capacity, 7.5);
+      assert.equal(o.capacitiesTried, 2);
+      assert.equal(o.points, undefined);
+    },
+  }).then(() => undefined);
+});
+
+test('battery-studies list: v1 filters, v2 studies/batteries', () =>
+  parity({
+    name: 'battery list',
+    args: ['battery-studies', 'list', '--limit', '1'],
+    v1: { 'POST /solar/battery-study/findWithPaginationAndFilters': [[{ batteryStudyId: ID, name: 'Ana' }], 3, 3] },
+    v2: { 'GET /api/v2/studies/batteries': page([{ batteryStudyId: ID, name: 'Ana' }], 3, 1, 0) },
+    expectV1: [{ method: 'POST', path: '/solar/battery-study/findWithPaginationAndFilters', query: { limit: '1', offset: '0' } }],
+    expectV2: [{ method: 'GET', path: '/api/v2/studies/batteries', query: { limit: '1', offset: '0' } }],
+    check: (o) => {
+      assert.equal(o.total, 3);
+      assert.equal(o.data[0].batteryStudyId, ID);
+    },
+  }).then(() => undefined));
+
+test('consumption datadis curve --out: v1 Connect REST, v2 /connect/consumption/curve; the curve goes to the file', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'datadis-'));
+  const out = join(dir, 'consumo.json');
+  const curve = {
+    supply: { id: 's1' },
+    measure: 'consumption',
+    days: [{ date: '2025-01-01', unit: 'kWh', valuesList: { '1': 0.3 } }],
+    totalKwh: 0.3,
+    missingHours: 23,
+    from: '2025-01-01',
+    to: '2025-01-01',
+    notes: [],
+  };
+  await parity({
+    name: 'datadis curve',
+    args: ['consumption', 'datadis', 'curve', '--supply', 's1', '--from', '2025-01-01', '--to', '2025-01-01', '--out', out],
+    v1: { 'GET /integrations/consumption/curve': curve },
+    v2: { 'GET /api/v2/connect/consumption/curve': env(curve) },
+    expectV1: [{ method: 'GET', path: '/integrations/consumption/curve', query: { supply: 's1', from: '2025-01-01', measure: 'consumption' } }],
+    expectV2: [{ method: 'GET', path: '/api/v2/connect/consumption/curve', query: { supply: 's1' } }],
+    check: (o) => {
+      assert.equal(o.file, out);
+      assert.equal(o.days, 1);
+      assert.equal(o.totalKwh, 0.3);
+    },
+  });
+  assert.deepEqual(JSON.parse(readFileSync(out, 'utf-8')), { days: curve.days });
+});
+
+test('battery-studies set-curves: reads the study, sets the curves and saves it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'curves-'));
+  const consumption = join(dir, 'consumption.json');
+  const production = join(dir, 'pv.json');
+  writeFileSync(consumption, JSON.stringify({ days: [{ date: '2025-01-01', valuesList: { '1': 1 } }] }));
+  writeFileSync(production, JSON.stringify({ data: { days: [{ date: '2025-01-01', valuesList: { '12': 2 } }] } }));
+  const study = { _id: ID, name: 'Ana', hasSolarInstallation: false, clientDetails: {} };
+  await parity({
+    name: 'set curves',
+    args: ['battery-studies', 'set-curves', ID, '--consumption', consumption, '--production', production],
+    v1: {
+      [`GET /solar/battery-study/findById/${ID}`]: study,
+      'POST /solar/battery-study': { idBatteryStudyMetadata: 7, batteryStudyId: ID },
+    },
+    v2: {
+      [`GET /api/v2/studies/batteries/${ID}`]: study,
+      [`PUT /api/v2/studies/batteries/${ID}`]: { idBatteryStudyMetadata: 7, batteryStudyId: ID },
+    },
+    expectV1: [
+      { method: 'GET', path: `/solar/battery-study/findById/${ID}` },
+      { method: 'POST', path: '/solar/battery-study' },
+    ],
+    expectV2: [
+      { method: 'GET', path: `/api/v2/studies/batteries/${ID}` },
+      { method: 'PUT', path: `/api/v2/studies/batteries/${ID}` },
+    ],
+    check: (o) => {
+      assert.equal(o.saved, true);
+      assert.equal(o.hasSolarInstallation, true);
+      assert.equal(o.consumptionDays, 1);
+      assert.equal(o.productionDays, 1);
+    },
+  });
+});
