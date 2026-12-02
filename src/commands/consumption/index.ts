@@ -3,6 +3,7 @@ import { handleApiError } from '../../client.js';
 import { invoke } from '../../api/core.js';
 import { REFERENCE } from '../../api/ops/reference.js';
 import { output, outputError, type OutputOptions } from '../../output.js';
+import { registerRealCurveCommands } from '../batteries/index.js';
 
 function getGlobalOpts(cmd: Command): OutputOptions & Record<string, unknown> {
   let root = cmd;
@@ -14,8 +15,10 @@ export function registerConsumptionCommands(program: Command): void {
   const consumption = program.command('consumption').description(
     'Generate consumption curves using the profiles service.\n' +
     'Supports multiple estimation methods: standard patterns, custom profiles, monthly data.\n' +
-    'Returns PowerCurve JSON compatible with `suntropy curves` for further processing.'
+    'Returns PowerCurve JSON compatible with `suntropy curves` for further processing.\n' +
+    'Real curves for a study: `consumption datadis …` (meter) and `consumption plant-curves` (monitored plant).'
   );
+  registerRealCurveCommands(consumption);
 
   // --- estimate ---
   consumption

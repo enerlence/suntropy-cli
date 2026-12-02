@@ -3,6 +3,7 @@ import { registerAuthCommands } from './commands/auth.js';
 import { registerConfigCommands } from './commands/config.js';
 import { registerInventoryCommands } from './commands/inventory/index.js';
 import { registerStudiesCommands } from './commands/studies/index.js';
+import { registerBatteryStudiesCommands } from './commands/batteries/index.js';
 import { registerCurvesCommands } from './commands/curves/index.js';
 import { registerConsumptionCommands } from './commands/consumption/index.js';
 import { registerSolarformCommands } from './commands/solarform/index.js';
@@ -43,6 +44,7 @@ export function createProgram(): Command {
   registerConfigCommands(program);
   registerInventoryCommands(program);
   registerStudiesCommands(program);
+  registerBatteryStudiesCommands(program);
   registerCurvesCommands(program);
   registerConsumptionCommands(program);
   registerSolarformCommands(program);
