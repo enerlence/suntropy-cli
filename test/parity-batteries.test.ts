@@ -102,7 +102,10 @@ test('consumption datadis curve --out: v1 Connect REST, v2 /connect/consumption/
       assert.equal(o.totalKwh, 0.3);
     },
   });
-  assert.deepEqual(JSON.parse(readFileSync(out, 'utf-8')), { days: curve.days });
+  const file = JSON.parse(readFileSync(out, 'utf-8'));
+  assert.deepEqual(file.days, curve.days);
+  assert.equal(file.source.origin, 'datadis');
+  assert.equal(file.source.supply, 's1');
 });
 
 test('battery-studies set-curves: reads the study, sets the curves and saves it', async () => {
@@ -209,5 +212,38 @@ test('consumption plant-curves --fill synthetic: fill and coordinates reach Conn
       assert.equal(o.curves.consumption.missingHours, 0);
     },
   });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'consumption.json'), 'utf-8')), { days: r.curves.consumption.days });
+  const file = JSON.parse(readFileSync(join(dir, 'consumption.json'), 'utf-8'));
+  assert.deepEqual(file.days, r.curves.consumption.days);
+  assert.deepEqual(file.source, { origin: 'monitoring', plantId: PLANT, from: '2025-01-01', to: '2025-01-02', synthetic, note: r.syntheticNote });
+});
+
+test('battery-studies set-curves: a curve with estimated hours says so (curveSources goes to the study)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'curves-src-'));
+  const consumption = join(dir, 'consumption.json');
+  writeFileSync(
+    consumption,
+    JSON.stringify({
+      days: [{ date: '2025-01-01', valuesList: { '1': 1, '2': 2 } }],
+      source: { origin: 'monitoring', plantId: 'huawei:x:1', synthetic: { realDays: 0, syntheticDays: 1, estimated: [{ from: '2025-01-01', to: '2025-01-01' }] } },
+    }),
+  );
+  const study = { _id: ID, name: 'Ana', hasSolarInstallation: false, clientDetails: {}, curveSources: { production: { origin: 'monitoring' } } };
+  await parity({
+    name: 'set curves with source',
+    args: ['battery-studies', 'set-curves', ID, '--consumption', consumption, '--no-solar'],
+    v1: {
+      [`GET /solar/battery-study/findById/${ID}`]: study,
+      'POST /solar/battery-study': { idBatteryStudyMetadata: 7, batteryStudyId: ID },
+    },
+    v2: {
+      [`GET /api/v2/studies/batteries/${ID}`]: study,
+      [`PUT /api/v2/studies/batteries/${ID}`]: { idBatteryStudyMetadata: 7, batteryStudyId: ID },
+    },
+    expectV1: [{ method: 'POST', path: '/solar/battery-study' }],
+    expectV2: [{ method: 'PUT', path: `/api/v2/studies/batteries/${ID}` }],
+    check: (o) => {
+      assert.equal(o.saved, true);
+      assert.match(o.estimatedHours, /estimated/);
+    },
+  });
 });
