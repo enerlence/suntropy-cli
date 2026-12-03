@@ -59,12 +59,30 @@ function sourceOf(opts: { study?: string; file?: string }): BatterySource {
   };
 }
 
-/** A curve file: a PowerCurve ({days}) or the output of the curve commands ({data:{days}} or {days}). */
-function curveFrom(file: string): { days: unknown[] } {
+/**
+ * A curve file: a PowerCurve ({days}) or the output of the curve commands
+ * ({data:{days}} or {days}). The curve of a file and, when a curve command wrote it, where it comes from
+ * (`source`: Datadis or a monitored plant, and which days have estimated hours).
+ */
+function curveFileFrom(file: string): { curve: { days: unknown[] }; source?: Record<string, unknown> } {
   const raw = readJson(file);
   const days = raw?.days ?? raw?.data?.days ?? raw?.curve?.days;
   if (!Array.isArray(days) || !days.length) throw new InvalidArgumentError(`${file} has no hourly curve (days[])`);
-  return { days };
+  const source = raw?.source && typeof raw.source === 'object' && !Array.isArray(raw.source) ? raw.source : undefined;
+  return { curve: { days }, ...(source ? { source } : {}) };
+}
+
+/** Sum of a curve, kWh (to tell later whether the study still has this curve). */
+function curveTotal(days: any[]): number {
+  let total = 0;
+  for (const d of days) for (const v of Object.values<any>(d?.valuesList ?? {})) total += Number(v) || 0;
+  return Math.round(total * 1000) / 1000;
+}
+
+/** What the study keeps about where an imported curve comes from (`curveSources`). */
+function curveSourceOf(source: Record<string, unknown> | undefined, days: any[]) {
+  if (!source) return undefined;
+  return { ...source, totalKwh: curveTotal(days), importedAt: new Date().toISOString() };
 }
 
 /** The part of a simulation worth reading in a conversation (the full one with --full). */
@@ -208,14 +226,25 @@ export function registerBatteryStudiesCommands(program: Command): void {
           throw new InvalidArgumentError('give --consumption, --production or --no-solar');
         }
         const study = await invoke(BATTERY_STUDIES.get, global, { id: studyId(id) });
-        if (opts.consumption) study.consumption = curveFrom(opts.consumption);
+        // Where each curve comes from: the app warns when part of the hourly split is estimated.
+        const sources: Record<string, unknown> = { ...(study.curveSources ?? {}) };
+        if (opts.consumption) {
+          const f = curveFileFrom(opts.consumption);
+          study.consumption = f.curve;
+          sources.consumption = curveSourceOf(f.source, f.curve.days);
+        }
         if (opts.production) {
+          const f = curveFileFrom(opts.production);
           study.hasSolarInstallation = true;
-          study.uploadedProductionCurve = { ...(study.uploadedProductionCurve || {}), productionFileCurve: curveFrom(opts.production) };
+          study.uploadedProductionCurve = { ...(study.uploadedProductionCurve || {}), productionFileCurve: f.curve };
+          sources.production = curveSourceOf(f.source, f.curve.days);
         } else if (opts.solar === false) {
           study.hasSolarInstallation = false;
           study.uploadedProductionCurve = undefined;
+          sources.production = undefined;
         }
+        for (const k of Object.keys(sources)) if (sources[k] === undefined) delete sources[k];
+        study.curveSources = sources;
         // The results depend on the curves: the app recalculates them.
         study.batteriesEnergyBalance = undefined;
         study.batteriesResults = undefined;
@@ -227,6 +256,9 @@ export function registerBatteryStudiesCommands(program: Command): void {
             hasSolarInstallation: study.hasSolarInstallation,
             consumptionDays: study.consumption?.days?.length ?? 0,
             productionDays: study.uploadedProductionCurve?.productionFileCurve?.days?.length ?? 0,
+            ...(Object.values<any>(sources).some((x) => x?.synthetic?.syntheticDays || x?.synthetic?.partialDays)
+              ? { estimatedHours: 'part of the hourly split is estimated: the app shows it on the study; tell the user' }
+              : {}),
           },
           global,
         );
@@ -418,7 +450,10 @@ export function registerRealCurveCommands(consumption: Command): void {
           measure: opts.measure,
         });
         if (!opts.out) return output(r, global);
-        writeJson(opts.out, { days: r.days });
+        writeJson(opts.out, {
+          days: r.days,
+          source: { origin: 'datadis', supply: opts.supply, measure: opts.measure, from: r.from ?? opts.from, to: r.to ?? opts.to },
+        });
         const { days, ...summary } = r;
         output({ file: opts.out, days: days?.length ?? 0, ...summary }, global);
       } catch (err) {
@@ -431,17 +466,41 @@ export function registerRealCurveCommands(consumption: Command): void {
     .description(
       'Hourly curves of a plant monitored in Suntropy Connect (up to 400 days) in the curve format of studies: consumption, pv_yield and, ' +
         'if measured, grid and battery flows. Read a month at a time (~13 reads for a year, same quotas as `connect energy`). With --out-dir ' +
-        'each metric goes to <metric>.json and only a summary is printed.',
+        'each metric goes to <metric>.json and only a summary is printed. With --fill synthetic the hours without data of consumption ' +
+        'and pv_yield are rebuilt from the real daily totals (each day adds up to its measured total; real hours are kept): use it when ' +
+        'the brand cannot give a year by hour (Huawei: no hourly consumption and a small daily quota) and tell the user which days ' +
+        'are estimated (`synthetic` in each curve, `syntheticNote`).',
     )
     .requiredOption('--from <YYYY-MM-DD>', 'First day', date('--from'))
     .requiredOption('--to <YYYY-MM-DD>', 'Last day, inclusive', date('--to'))
     .option('--metrics <list>', `Comma-separated: ${PLANT_CURVE_METRICS.join(', ')}`, 'consumption,pv_yield')
+    .option('--fill <mode>', 'synthetic: rebuild the missing hours of consumption and pv_yield from the real daily totals')
+    .option('--lat <deg>', 'With --fill synthetic: plant latitude, when the manufacturer has no coordinates')
+    .option('--lon <deg>', 'With --fill synthetic: plant longitude')
     .option('--out-dir <dir>', 'Write each curve to <dir>/<metric>.json')
     .action(async (plantId: string, opts) => {
       try {
         const global = getGlobalOpts(consumption);
         for (const m of String(opts.metrics).split(',')) oneOf('--metrics', PLANT_CURVE_METRICS)(m.trim());
-        const r: any = await invoke(REAL_CURVES.plantCurves, global, { plantId, from: opts.from, to: opts.to, metrics: opts.metrics });
+        if (opts.fill !== undefined) oneOf('--fill', ['synthetic'])(opts.fill);
+        if ((opts.lat === undefined) !== (opts.lon === undefined)) throw new Error('--lat and --lon go together');
+        const coord = (v: unknown, max: number, name: string) => {
+          if (v === undefined) return undefined;
+          const n = Number(v);
+          if (!Number.isFinite(n) || Math.abs(n) > max) throw new Error(`${name} must be a number between -${max} and ${max}`);
+          return n;
+        };
+        const latitude = coord(opts.lat, 90, '--lat');
+        const longitude = coord(opts.lon, 180, '--lon');
+        if (latitude !== undefined && !opts.fill) throw new Error('--lat/--lon only apply with --fill synthetic');
+        const r: any = await invoke(REAL_CURVES.plantCurves, global, {
+          plantId,
+          from: opts.from,
+          to: opts.to,
+          metrics: opts.metrics,
+          ...(opts.fill ? { fill: opts.fill } : {}),
+          ...(latitude !== undefined ? { latitude, longitude } : {}),
+        });
         if (!opts.outDir) return output(r, global);
         mkdirSync(opts.outDir, { recursive: true });
         const curves: Record<string, unknown> = {};
@@ -451,10 +510,29 @@ export function registerRealCurveCommands(consumption: Command): void {
             continue;
           }
           const file = join(opts.outDir, `${metric}.json`);
-          writeJson(file, { days: curve.days });
-          curves[metric] = { file, days: curve.days?.length ?? 0, totalKwh: curve.totalKwh, missingHours: curve.missingHours };
+          writeJson(file, {
+            days: curve.days,
+            // set-curves keeps it in the study, so the app can say which hours are estimated.
+            source: {
+              origin: 'monitoring',
+              plantId,
+              from: r.from,
+              to: r.to,
+              ...(curve.synthetic ? { synthetic: curve.synthetic, ...(r.syntheticNote ? { note: r.syntheticNote } : {}) } : {}),
+            },
+          });
+          curves[metric] = {
+            file,
+            days: curve.days?.length ?? 0,
+            totalKwh: curve.totalKwh,
+            missingHours: curve.missingHours,
+            ...(curve.synthetic ? { synthetic: curve.synthetic } : {}),
+          };
         }
-        output({ plantId, from: r.from, to: r.to, curves, notes: r.notes }, global);
+        const extra = Object.fromEntries(
+          ['partial', 'missingDays', 'daysFromCache', 'retryAfterSeconds', 'synthetic', 'syntheticNote'].filter((k) => r[k] !== undefined).map((k) => [k, r[k]]),
+        );
+        output({ plantId, from: r.from, to: r.to, ...extra, curves, notes: r.notes }, global);
       } catch (err) {
         outputError(handleApiError(err));
       }

@@ -102,7 +102,10 @@ test('consumption datadis curve --out: v1 Connect REST, v2 /connect/consumption/
       assert.equal(o.totalKwh, 0.3);
     },
   });
-  assert.deepEqual(JSON.parse(readFileSync(out, 'utf-8')), { days: curve.days });
+  const file = JSON.parse(readFileSync(out, 'utf-8'));
+  assert.deepEqual(file.days, curve.days);
+  assert.equal(file.source.origin, 'datadis');
+  assert.equal(file.source.supply, 's1');
 });
 
 test('battery-studies set-curves: reads the study, sets the curves and saves it', async () => {
@@ -176,4 +179,71 @@ test('battery-studies set-battery: reads the inventory battery and the study, sa
     assert.equal(body.batteriesConfiguration.strategy, 'timeOfUse');
     assert.equal(body.batteriesConfiguration.batteries.name, 'LUNA2000-10');
   }
+});
+
+test('consumption plant-curves --fill synthetic: fill and coordinates reach Connect; the summary says what was estimated', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plant-curves-'));
+  const PLANT = 'huawei:b5e3b6a9:NE=1';
+  const synthetic = { realDays: 0, partialDays: 0, syntheticDays: 2, estimated: [{ from: '2025-01-01', to: '2025-01-02' }], methods: { standard_profile: 2 } };
+  const r = {
+    plantId: PLANT,
+    from: '2025-01-01',
+    to: '2025-01-02',
+    synthetic: true,
+    syntheticNote: 'Hours estimated with the Suntropy model.',
+    curves: {
+      consumption: { available: true, days: [{ date: '2025-01-01', unit: 'kWh', valuesList: { '1': 1 } }], totalKwh: 40, missingHours: 0, synthetic },
+    },
+    notes: [],
+  };
+  const path = `/integrations/monitoring/plants/${encodeURIComponent(PLANT)}/study-curves`;
+  const pathV2 = `/api/v2/connect/monitoring/plants/${encodeURIComponent(PLANT)}/study-curves`;
+  await parity({
+    name: 'plant curves synthetic',
+    args: ['consumption', 'plant-curves', PLANT, '--from', '2025-01-01', '--to', '2025-01-02', '--metrics', 'consumption', '--fill', 'synthetic', '--lat', '43.4', '--lon', '-3.87', '--out-dir', dir],
+    v1: { [`GET ${path}`]: r },
+    v2: { [`GET ${pathV2}`]: env(r) },
+    expectV1: [{ method: 'GET', path, query: { fill: 'synthetic', latitude: '43.4', longitude: '-3.87', metrics: 'consumption' } }],
+    expectV2: [{ method: 'GET', path: pathV2, query: { fill: 'synthetic', latitude: '43.4', longitude: '-3.87' } }],
+    check: (o) => {
+      assert.equal(o.synthetic, true);
+      assert.match(o.syntheticNote, /Suntropy model/);
+      assert.deepEqual(o.curves.consumption.synthetic, synthetic);
+      assert.equal(o.curves.consumption.missingHours, 0);
+    },
+  });
+  const file = JSON.parse(readFileSync(join(dir, 'consumption.json'), 'utf-8'));
+  assert.deepEqual(file.days, r.curves.consumption.days);
+  assert.deepEqual(file.source, { origin: 'monitoring', plantId: PLANT, from: '2025-01-01', to: '2025-01-02', synthetic, note: r.syntheticNote });
+});
+
+test('battery-studies set-curves: a curve with estimated hours says so (curveSources goes to the study)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'curves-src-'));
+  const consumption = join(dir, 'consumption.json');
+  writeFileSync(
+    consumption,
+    JSON.stringify({
+      days: [{ date: '2025-01-01', valuesList: { '1': 1, '2': 2 } }],
+      source: { origin: 'monitoring', plantId: 'huawei:x:1', synthetic: { realDays: 0, syntheticDays: 1, estimated: [{ from: '2025-01-01', to: '2025-01-01' }] } },
+    }),
+  );
+  const study = { _id: ID, name: 'Ana', hasSolarInstallation: false, clientDetails: {}, curveSources: { production: { origin: 'monitoring' } } };
+  await parity({
+    name: 'set curves with source',
+    args: ['battery-studies', 'set-curves', ID, '--consumption', consumption, '--no-solar'],
+    v1: {
+      [`GET /solar/battery-study/findById/${ID}`]: study,
+      'POST /solar/battery-study': { idBatteryStudyMetadata: 7, batteryStudyId: ID },
+    },
+    v2: {
+      [`GET /api/v2/studies/batteries/${ID}`]: study,
+      [`PUT /api/v2/studies/batteries/${ID}`]: { idBatteryStudyMetadata: 7, batteryStudyId: ID },
+    },
+    expectV1: [{ method: 'POST', path: '/solar/battery-study' }],
+    expectV2: [{ method: 'PUT', path: `/api/v2/studies/batteries/${ID}` }],
+    check: (o) => {
+      assert.equal(o.saved, true);
+      assert.match(o.estimatedHours, /estimated/);
+    },
+  });
 });
