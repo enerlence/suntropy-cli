@@ -240,6 +240,14 @@ suntropy satvolt steps set <campaignId> <stepUid> \
 El criterio se evalúa sobre los datos actuales del lead, así que se puede cambiar y volver
 a medir una campaña ya terminada sin re-ejecutar nada.
 
+**Saltar pasos caros.** Todo paso admite además condiciones para saltarse en un lead (sin
+coste): `skipIfEmpty`, `skipIfPlaceTypeIn`, `skipIfValueIn` y los umbrales
+`skipIfValueBelow: { path, min }` / `skipIfValueAbove: { path, max }`. Lista completa y
+ejemplos: `suntropy satvolt catalog step-options`. Un umbral sobre un dato que falta no
+salta: añade `skipIfEmpty` con la misma ruta. Saltar un paso no corta el pipeline (el lead
+sigue con el siguiente), así que la condición va en cada paso que se quiera ahorrar. Receta
+en [Completar una sonda solo con los grandes consumidores](#completar-una-sonda-solo-con-los-grandes-consumidores).
+
 ### Paso 4: Revisar leads
 
 ```bash
@@ -330,7 +338,7 @@ EOF
 suntropy satvolt campaigns resume <campaignId> --action AI_AGENT --config @agent.json
 ```
 
-Para guardar el pipeline con el paso nuevo en una plantilla, haz `templates create --from-campaign` después del `resume`: la plantilla copia la configuración que tenga la campaña en ese momento.
+Para guardar el pipeline con el paso nuevo en una plantilla, haz `templates create --from-campaign` después del `resume`: la plantilla copia la configuración que tenga la campaña en ese momento, y también sus tablas de exportación (las campañas que se creen desde ella nacen con esas tablas). Para cambiarlas después: `templates tables list|from-campaign|add|set|remove|replace` (ver [Tablas de exportación en la plantilla](#tablas-de-exportación-en-la-plantilla)).
 
 Si se añadió antes un paso con `steps add` y nunca se ejecutó, `steps list` lo marca con `runnable: true`. Se lanza con:
 
@@ -339,6 +347,58 @@ suntropy satvolt steps run <campaignId> <uid>
 ```
 
 Para repetir un paso en leads concretos (p. ej. tras un fallo) usa `leads run-step <campaignId> <leadId> <uid|ACCIÓN>`: solo ese paso, o `--continue` para seguir el pipeline. La skill `satvolt-lead-troubleshooting` detalla cuándo usar cada uno.
+
+### Completar una sonda solo con los grandes consumidores
+
+Una sonda (FIND_ROOFTOP → AI_AGENT CIF/CNAE → ESTIMATE_CONSUMPTION) ya terminó y solo
+interesa seguir con los leads de consumo atribuible ≥ 100.000 kWh/año: cualificarlos,
+buscar su LinkedIn y su decisor y enriquecer el contacto. Se añaden los cuatro pasos al
+final, **cada uno con el mismo umbral**, y se lanza el primero:
+
+```bash
+C=<campaignId>
+GATE='"skipIfValueBelow":{"path":"fullData.consumptionEstimate.attributableKwh","min":100000},"skipIfEmpty":"fullData.consumptionEstimate.attributableKwh"'
+
+suntropy satvolt steps add $C --action QUALIFY --config "{\"qualificationDefinition\":\"…\",$GATE}"
+suntropy satvolt steps add $C --action AI_AGENT --config "{\"customName\":\"LinkedIn de empresa\",\"agentId\":\"<id>\",\"outputKey\":\"companyLinkedin\",\"messageTemplate\":\"Razón social: {{lead.commercialName}}\\nWeb: {{lead.url}}\\nDirección: {{lead.address}}\",$GATE}"
+suntropy satvolt steps add $C --action AI_AGENT --config @decisores.json     # con el mismo GATE dentro
+suntropy satvolt steps add $C --action ENRICH_CONTACTS --config "{$GATE}"
+suntropy satvolt steps list $C --format human        # el QUALIFY nuevo sale con runnable: true
+suntropy satvolt steps run $C <uidQualify>
+```
+
+- `steps run` lanza el QUALIFY sobre los leads que terminaron ESTIMATE_CONSUMPTION, y cada
+  lead sigue solo QUALIFY → LinkedIn → decisores → ENRICH_CONTACTS → COMPLETE.
+- **La condición tiene que ir en los cuatro pasos.** Un paso saltado no corta el pipeline:
+  con el umbral solo en QUALIFY, un lead pequeño se salta QUALIFY y paga los agentes y el
+  enriquecimiento. Lo que sí corta es que QUALIFY descarte al lead: esos no pagan lo demás.
+- Con `skipIfEmpty` también se saltan los leads sin estimación de consumo (sin parcela, por
+  ejemplo). Sin él, el umbral no salta sobre un dato que falta y esos leads pagarían.
+- Algunos leads traen `annualKwh` pero no `attributableKwh` (sin referencia catastral, o
+  estimados antes del reparto por parcela). Para usar entonces el anual: `"path":["fullData.consumptionEstimate.attributableKwh","fullData.consumptionEstimate.annualKwh"]`
+  (y `skipIfEmpty` sobre `fullData.consumptionEstimate.annualKwh`).
+- Coste: `campaigns funnel` (leads `skipped` frente a `success` por paso) y `campaigns usage`.
+- Para repetir la receta en otras sondas, guarda la campaña completa como plantilla
+  (`templates create --from-campaign`), con sus tablas.
+
+### Tablas de exportación en la plantilla
+
+Una plantilla puede llevar sus tablas de exportación; una campaña creada desde ella nace con
+esas. Sin tablas propias, copia las de la campaña de la que salió la plantilla
+(`exportTablesSource: sourceCampaign`). `templates create --from-campaign` ya copia las de la
+campaña.
+
+```bash
+suntropy satvolt templates tables list "<plantilla>"                         # tablas y exportTablesSource
+suntropy satvolt templates tables from-campaign "<plantilla>" <campaignId>   # sustituye por las de esa campaña
+suntropy satvolt templates tables add "<plantilla>" --name CRM \
+  --columns "Empresa=lead.commercialName;Consumo kWh=fullData.consumptionEstimate.attributableKwh:number"
+suntropy satvolt templates tables set "<plantilla>" CRM --columns @columnas.json   # lista completa de columnas
+suntropy satvolt templates tables remove "<plantilla>" CRM
+```
+
+Columnas con las mismas reglas que `export-tables create`; las internas se rechazan. Si una
+columna apunta a una clave que no escribe ningún paso de la plantilla, sale en `warnings`.
 
 ### Ampliar una campaña con más leads
 
