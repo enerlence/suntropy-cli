@@ -110,6 +110,11 @@ const PATH_OVERRIDES: Record<string, CommandTier> = {
   // Llamada genérica a cualquier herramienta del MCP de Connect (incluidas las
   // que escriben, como set_alarm_watch): no puede quedar en el nivel de lectura.
   'connect call': 'write',
+  // Satvolt: cambian cuánto puede gastar una campaña o a qué ritmo; no llevan
+  // un verbo de escritura en el nombre.
+  'satvolt campaigns credit-limit': 'write',
+  'satvolt campaigns full-sweep': 'write',
+  'satvolt campaigns pace': 'write',
 };
 
 export function classifyPath(segs: string[]): CommandTier {

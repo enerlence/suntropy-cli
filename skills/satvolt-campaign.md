@@ -450,6 +450,7 @@ El área se divide en sectores. El campo `executionMode` de la campaña decide c
 suntropy satvolt campaigns create ... --execution-mode sectors --sectors-in-flight 3 --lead-batch-size 20
 suntropy satvolt campaigns create ... --execution-mode full
 suntropy satvolt campaigns get <campaignId> --format human    # Sector delivery: 12 of 40 sectors done · 2 in progress · 26 waiting (2 at a time)
+suntropy satvolt campaigns pace <campaignId> --sectors-in-flight 8   # más sectores a la vez, sin parar la campaña
 suntropy satvolt campaigns full-sweep <campaignId> --yes      # pasar a barrido completo (irreversible)
 ```
 
@@ -457,6 +458,11 @@ suntropy satvolt campaigns full-sweep <campaignId> --yes      # pasar a barrido 
 - **`sectorProgress`** en `campaigns get`: `total`, `settled` (búsqueda hecha y todos sus leads terminados), `inFlight`, `waiting` (esperando turno), `skipped` (cerrados sin llegar a buscarse, por `maxLeads`, por un objetivo o por cancelación) y `leadsWaiting` (leads ya encontrados que esperan su tanda dentro de un sector). En modo `full`, `sectorsInFlight` y `leadBatchSize` son `null`.
 - **Qué va siempre en `full`:** las campañas creadas antes de esta función, las de Excel y las copiadas de otra campaña.
 - **Los leads se reparten muy desigual entre sectores.** En una campaña de 92 sectores, 8 tenían dos tercios de los leads y el mayor tenía 415. Por eso existen las tandas: con 25 por tanda y 2 sectores a la vez, nunca hay más de 50 leads en vuelo, aunque un sector tenga cientos. Un sector denso tarda más en asentarse (va tanda a tanda). `full-sweep` suelta también los leads que esperaban tanda.
+
+**Cambiar el ritmo sin parar la campaña (`pace`).** `campaigns pace <id> --sectors-in-flight <1-20> [--lead-batch-size <1-500>]` cambia cuántos sectores van a la vez y cuántos leads entran por tanda; `default` vuelve al valor de serie. No cambia lo que se cobra ni el techo de créditos: solo cuánto trabajo va en paralelo. Con 2 sectores, los workers pasan buena parte del tiempo parados mientras los últimos leads de una tanda esperan a sus agentes (la 93 de Greenvolt, con 18 sectores esperando, iba a tardar 3 horas; con 8 en vuelo, menos de una). En marcha ocupa el hueco en el acto; en una pausada lo usa `unpause`. Es reversible, así que es la primera opción para acelerar antes que `full-sweep`.
+
+- Responde `{ campaignId, executionMode, sectorsInFlight, leadBatchSize, admittedSectors, admittedLeads, sectorProgress }`.
+- 409 `INVALID_EXECUTION_MODE` en una campaña en `full`; 409 `INVALID_CAMPAIGN_STATE` en una terminada o cancelada.
 
 **Pasar a barrido completo (`full-sweep`).** Se puede pasar de `sectors` a `full` en cualquier momento; al revés no. Libera a la vez todos los sectores que esperaban turno: su búsqueda se paga ya y sus leads entran todos en vuelo. Propónlo solo si el usuario quiere el área o el embudo completo cuanto antes y acepta ese gasto; antes, dile cuántos sectores esperan (`sectorProgress.waiting`) y pide confirmación explícita. Sin `--yes`, el comando lo explica y sale sin hacer nada.
 
@@ -661,10 +667,10 @@ Los errores salen por stderr como `{ error, status, message, details }`:
 | 400 `INVALID_EXCEL` | el Excel no tiene filas, o falta el nombre comercial o la forma de localizar cada fila (coordenadas o columnas a geocodificar). |
 | 409 `CAMPAIGN_STARTED` | `config patch` con `--lead-source`, `--parcels` o `--parcel-*` sobre una campaña que ya empezó: el modo y los filtros de parcelas solo cambian en cola. |
 | 400 `UNSUPPORTED_SOURCE` | `extend` sobre una campaña de Excel o copiada de otra: sus leads no se amplían. |
-| 409 `INVALID_CAMPAIGN_STATE` | `start` sobre una campaña que no está en cola (hay que hacer `reset` antes); `pause` sobre una que no está en marcha; `unpause` sobre una que no está `paused`; `full-sweep` sobre una que no está en curso ni pausada. |
+| 409 `INVALID_CAMPAIGN_STATE` | `start` sobre una campaña que no está en cola (hay que hacer `reset` antes); `pause` sobre una que no está en marcha; `unpause` sobre una que no está `paused`; `full-sweep` sobre una que no está en curso ni pausada; `pace` sobre una terminada o cancelada. |
 | 409 `CREDIT_LIMIT_REACHED` | la campaña llegó a su techo de créditos: `unpause`, `extend`, `full-sweep` y `leads run-step` no se ejecutan hasta subirlo o quitarlo con `campaigns credit-limit`. `details` trae el techo, lo gastado y lo reservado. |
 | 409 `LIMIT_REACHED` | la campaña alcanzó un objetivo: `unpause`, `extend` y `full-sweep` no se ejecutan hasta subirlo o quitarlo con `campaigns limits`. `details.limits` dice cuál. |
-| 409 `INVALID_EXECUTION_MODE` | `full-sweep` sobre una campaña que ya está en barrido completo. |
+| 409 `INVALID_EXECUTION_MODE` | `full-sweep` o `pace` sobre una campaña que ya está en barrido completo. |
 | 409 `PENDING_STEP`, `STEP_NOT_RUNNABLE` | no se puede reanudar; `message` explica por qué. |
 | 409 `INSUFFICIENT_CREDITS` | la empresa no tiene saldo (`details.available`). Enséñale al usuario `suntropy satvolt credits packs`, dale la URL de `credits checkout <packId>` del pack que elija **para que pague él** (nunca pagues tú) y, cuando confirme, comprueba `credits balance` y repite el comando. |
 | 409 `MONTHLY_SPEND_LIMIT_REACHED` | la empresa llegó a su límite de gasto mensual: lo sube el usuario desde la web. |
