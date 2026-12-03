@@ -173,17 +173,26 @@ export function registerSatvoltPipelineCommands(satvolt: Command): void {
       'Change one step: merge --config into its config (null resets a key to its default), or replace it\n' +
         'with --replace-config; enable/disable; move with --before/--after.\n' +
         '\n' +
-        'Every step also takes two common config keys, whatever its action:\n' +
-        '  skipIfEmpty  path that, when empty, skips the step for that lead\n' +
-        '  successIf    paths the step must fill for its result to count as useful, relative\n' +
-        '               to what the step writes (an agent: relative to its response), or\n' +
-        '               absolute with fullData./lead.  Feeds `campaigns funnel --mode success`\n' +
-        '  maxRetries   0-5. Repeats the step while successIf is not met. Credits are charged\n' +
-        '               once per step, not per attempt; if the last attempt still has no data\n' +
-        '               the lead carries on to the next step.\n' +
+        'Every step also takes common config keys, whatever its action (all of them:\n' +
+        '`satvolt catalog step-options`). A skipped step is free and the lead goes on to the next\n' +
+        'step: skipping does not stop the pipeline, so repeat the condition on every step to gate.\n' +
+        '  skipIfEmpty        path that, when empty, skips the step for that lead\n' +
+        '  skipIfPlaceTypeIn  comma-separated Google Places categories to skip\n' +
+        '  skipIfValueIn      {path, values}: skips when the path holds one of the values\n' +
+        '  skipIfValueBelow   {path, min}: skips when the path holds a number < min; path can be a\n' +
+        '                     list (first one with a number). Missing/non-numeric does NOT skip:\n' +
+        '                     add skipIfEmpty on the same path for that\n' +
+        '  skipIfValueAbove   {path, max}: skips when the number is > max\n' +
+        '  successIf          paths the step must fill for its result to count as useful, relative\n' +
+        '                     to what the step writes (an agent: relative to its response), or\n' +
+        '                     absolute with fullData./lead.  Feeds `campaigns funnel --mode success`\n' +
+        '  maxRetries         0-5. Repeats the step while successIf is not met. Credits are charged\n' +
+        '                     once per step, not per attempt; if the last attempt still has no data\n' +
+        '                     the lead carries on to the next step.\n' +
         'Examples:\n' +
         '  suntropy satvolt steps set 59 95161b8b080180e4 --config \'{"outputKey":"company"}\'\n' +
-        '  suntropy satvolt steps set 62 7f3edaf055d60627 --config \'{"successIf":["response.linkedinUrl"],"maxRetries":2}\'',
+        '  suntropy satvolt steps set 62 7f3edaf055d60627 --config \'{"successIf":["response.linkedinUrl"],"maxRetries":2}\'\n' +
+        '  suntropy satvolt steps set 93 <uid> --config \'{"skipIfValueBelow":{"path":"fullData.consumptionEstimate.attributableKwh","min":100000},"skipIfEmpty":"fullData.consumptionEstimate.attributableKwh"}\'',
     )
     .option('--config <json>', 'Config JSON, @file or -')
     .option('--replace-config', 'Replace the whole config instead of merging')

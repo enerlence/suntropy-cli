@@ -25,7 +25,7 @@ interface Column {
  * "Label=path[:type]" (e.g. "CIF=fullData.webData.tax_id"). Without a type
  * the server uses the one the pipeline step declares for that path, or string.
  */
-function parseColumns(value: string): unknown[] {
+export function parseColumns(value: string): unknown[] {
   const trimmed = value.trim();
   if (trimmed.startsWith('[') || trimmed.startsWith('@') || trimmed === '-') {
     const parsed = readJsonArg(value, '--columns');

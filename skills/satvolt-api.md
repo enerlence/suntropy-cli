@@ -31,6 +31,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/campaigns?state=completed&limit=
 | GET | `/catalog/ai-agents` | Agentes válidos para `AI_AGENT.config.agentId`, con `creditCost` por ejecución y `unsatisfiedCreditCost` (tarifa si termina sin su dato; `null` si siempre cobra completo) |
 | GET | `/catalog/business-groups` | Grupos para `businessGroups` |
 | GET | `/catalog/states` | Estados de campaña y de lead |
+| GET | `/catalog/step-options` | Claves de `config` que admite cualquier paso, sea cual sea su acción (no salen en `configSchema`): `skipIfEmpty`, `skipIfPlaceTypeIn`, `skipIfValueIn`, `skipIfValueBelow`, `skipIfValueAbove`, `successIf`, `maxRetries`, `customName`. Cada una con `key`, `type`, `description` y `example` |
 | GET | `/catalog/campaign-limits` | Métricas que admiten objetivo en `limits`: `key`, `unit`, `description`, `integer`. La lista es extensible |
 
 ## Campañas
@@ -86,6 +87,61 @@ curl -s -X PATCH -H "$H" "$API/campaigns/$ID/configuration" \
 curl -s -H "$H" "$API/campaigns/$ID/funnel" | jq '.data.steps[] | {name, reached, criteria}'
 ```
 
+### Saltar un paso (`skipIf…`)
+
+Condiciones de `config` admitidas por cualquier paso LEAD (lista completa en
+`GET /catalog/step-options`). Se evalúan antes de ejecutar, con los datos que el lead
+tiene en ese momento:
+
+| Clave | Salta el paso cuando… |
+|---|---|
+| `skipIfEmpty` | la ruta (`fullData.…` o `lead.…`) está vacía: `null`, ausente o texto en blanco |
+| `skipIfPlaceTypeIn` | la categoría de Google del lead está en la lista (`"bus_stop, atm"`) |
+| `skipIfValueIn` | `{ path, values }`: la ruta vale uno de `values` (texto sin mayúsculas ni espacios) |
+| `skipIfValueBelow` | `{ path, min }`: la ruta trae un número **menor** que `min` (igual a `min` corre) |
+| `skipIfValueAbove` | `{ path, max }`: la ruta trae un número **mayor** que `max` |
+
+- **Umbrales:** `path` puede ser una lista; se usa la primera ruta que trae un número
+  (`["fullData.consumptionEstimate.attributableKwh", "fullData.consumptionEstimate.annualKwh"]`).
+  Valen números y textos numéricos (`"120000"`). **Si el valor falta o no es un número, el
+  umbral no salta:** para cortar también esos leads, añade `skipIfEmpty` con la misma ruta.
+  Una forma mal escrita (sin `min`, ruta sin `fullData.`/`lead.`) da `422` al guardar.
+- **Un paso saltado** queda `skipped`, no cobra, no cambia el estado del lead y **deja que
+  el lead siga con el paso siguiente**: saltar no corta el pipeline. Para que un lead no
+  pague varios pasos, pon la condición en cada uno. Lo que sí corta la cadena es que
+  QUALIFY descarte el lead.
+- Vale igual en el flujo normal, en `POST /campaigns/:id/steps/:uid/run` y en
+  `POST /campaigns/:id/leads/:leadId/steps/:step/run` (`leads run-step`).
+
+```jsonc
+{ "action": "QUALIFY", "config": {
+    "qualificationDefinition": "…",
+    "skipIfValueBelow": { "path": "fullData.consumptionEstimate.attributableKwh", "min": 100000 },
+    "skipIfEmpty": "fullData.consumptionEstimate.attributableKwh" } }
+```
+
+#### Completar una sonda solo con los grandes consumidores
+
+Sonda terminada (p. ej. FIND_ROOFTOP → AI_AGENT CIF/CNAE → ESTIMATE_CONSUMPTION). Se le
+añaden al final los pasos caros, cada uno con el mismo umbral, y se lanza el primero: los
+demás se encadenan solos hasta COMPLETE.
+
+```bash
+GATE='"skipIfValueBelow":{"path":"fullData.consumptionEstimate.attributableKwh","min":100000},"skipIfEmpty":"fullData.consumptionEstimate.attributableKwh"'
+curl -s -X PATCH -H "$H" -H "$J" "$API/campaigns/$ID/configuration" -d '{"steps":[
+  {"action":"QUALIFY","config":{"qualificationDefinition":"…",'"$GATE"'}},
+  {"action":"AI_AGENT","config":{"agentId":"<LinkedIn empresa>","outputKey":"companyLinkedin","messageTemplate":"…",'"$GATE"'}},
+  {"action":"AI_AGENT","config":{"agentId":"<decisores>","outputKey":"decisoresLinkedin","messageTemplate":"…",'"$GATE"'}},
+  {"action":"ENRICH_CONTACTS","config":{'"$GATE"'}}]}'
+curl -s -H "$H" "$API/campaigns/$ID/steps" | jq '.data.steps[] | select(.runnable) | {uid, action}'   # el QUALIFY nuevo
+curl -s -X POST -H "$H" "$API/campaigns/$ID/steps/<uidQualify>/run"
+```
+
+`steps/:uid/run` solo admite el primer paso que nadie ha ejecutado, y lo lanza sobre los
+leads que terminaron el anterior (ESTIMATE_CONSUMPTION) y no están descartados ni fallidos.
+Los que no llegan al umbral pasan por los cuatro pasos como `skipped`, sin coste. El coste
+real se ve en `funnel` (`skipped` frente a `success`) y en `usage`.
+
 ### Caducidad de los pasos asíncronos
 
 Un paso asíncrono que no recibe su webhook caduca: a las 2 h en AI_AGENT y QUALIFY y a las 24 h en el resto; en modo `sectors`, ninguno espera más de 2 h, porque un sector no deja hueco al siguiente hasta que terminan sus leads. Se cambia por paso con `asyncTimeoutMinutes` en su `config`. Al caducar, el lead pasa a `failed` y el paso no se cobra. Si el webhook llega después, el resultado se guarda, pero el lead no cambia de estado ni sigue la cadena.
@@ -125,7 +181,7 @@ POST /campaigns
   - `{type:"polygon", coordinates:[[lat,lng],...]}`, que se busca en su rectángulo envolvente (con aviso).
 
   Los puntos pueden ir como `{lat,lng}` o `[lat,lng]`.
-- **Base opcional:** `templateId` (id o nombre) o `fromCampaignId` (una campaña de Maps). Aporta `steps`, `businessGroups`, `description`, `searchQuery` y `maxLeads`; lo que se envía explícitamente tiene prioridad. No se pueden usar las dos a la vez.
+- **Base opcional:** `templateId` (id o nombre) o `fromCampaignId` (una campaña de Maps). Aporta `steps`, `businessGroups`, `description`, `searchQuery` y `maxLeads`; lo que se envía explícitamente tiene prioridad. No se pueden usar las dos a la vez. También aporta las tablas de exportación: las propias de la plantilla si tiene (`exportTables`), si no las de su campaña de origen, o las de la campaña de `fromCampaignId`; salen en `exportTables` de la respuesta.
 - **Resto de campos:**
   - `steps` son solo los pasos LEAD `[{action, config?, uid?, disable?}]`. Se validan contra `configSchema`, se rellenan los `default` y se añaden las dependencias que falten, con aviso.
   - `businessGroups` es `["businesses"]` por defecto si no hay base.
@@ -370,12 +426,19 @@ La `action` de un paso existente no se puede cambiar. Si la campaña está en ma
 |---|---|---|
 | GET | `/campaign-templates` | `?search=` |
 | GET | `/campaign-templates/:idOrName` | Detalle |
-| POST | `/campaign-templates` | `{ name, description?, steps, businessGroups?, configurationDescription?, searchQuery?, maxLeads?, leadSource?, parcels? }` o `{ fromCampaignId, name, description? }` (hereda el modo de la campaña) |
-| PUT | `/campaign-templates/:idOrName` | Plantilla completa (`steps` obligatorio; lo que no se envía se borra) |
-| PATCH | `/campaign-templates/:idOrName` | Campos sueltos; `steps` son parches por uid; `maxLeads: null` o `searchQuery: null` quitan el valor. `leadSource: null` vuelve a Maps y `parcels: null` quita los filtros; cambiar solo uno de los dos conserva el otro |
+| POST | `/campaign-templates` | `{ name, description?, steps, businessGroups?, configurationDescription?, searchQuery?, maxLeads?, leadSource?, parcels?, exportTables? }` o `{ fromCampaignId, name, description? }` (hereda el modo y **copia las tablas de exportación** de la campaña, sin columnas internas) |
+| PUT | `/campaign-templates/:idOrName` | Plantilla completa (`steps` obligatorio; lo que no se envía se borra, salvo `exportTables`, que ausente se conserva y con `[]` se quita) |
+| PATCH | `/campaign-templates/:idOrName` | Campos sueltos; `steps` son parches por uid; `maxLeads: null` o `searchQuery: null` quitan el valor. `leadSource: null` vuelve a Maps y `parcels: null` quita los filtros; cambiar solo uno de los dos conserva el otro. `exportTables` sustituye las tablas (`null` las quita) |
 | DELETE | `/campaign-templates/:idOrName` | Borra la plantilla |
+| GET | `/campaign-templates/:idOrName/export-tables` | → `{ templateId, templateName, exportTablesSource, sourceCampaignId, exportTables }` |
+| PUT | `/campaign-templates/:idOrName/export-tables` | `{ exportTables: [{ name, description?, columns }] }` sustituye todas; `[]` las quita |
+| POST | `/campaign-templates/:idOrName/export-tables` | `{ name, description?, columns }` añade una |
+| POST | `/campaign-templates/:idOrName/export-tables/from-campaign/:campaignId` | Sustituye las tablas por las de esa campaña del cliente (`404 CAMPAIGN_NOT_FOUND`, `400 NO_EXPORT_TABLES` si no tiene) |
+| PATCH | `/campaign-templates/:idOrName/export-tables/:tableName` | `{ name?, description?, columns? }`; `columns` es la lista completa |
+| DELETE | `/campaign-templates/:idOrName/export-tables/:tableName` | Quita una tabla |
 
-- **Vista:** `{ id, name, description, source, steps[{uid, action, target, disable, config}], businessGroups, configurationDescription, searchQuery, maxLeads, leadSource, parcels, sourceCampaignId, createdAtMs, updatedAtMs }`.
+- **Vista:** `{ id, name, description, source, steps[{uid, action, target, disable, config}], businessGroups, configurationDescription, searchQuery, maxLeads, leadSource, parcels, sourceCampaignId, exportTables, exportTablesSource, createdAtMs, updatedAtMs }`.
+- **Tablas de exportación de la plantilla:** mismo formato que las de campaña (`columns: [{ id?, label, path, type?, format? }]`) y mismas reglas: rutas válidas, sin columnas internas (`400 VALIDATION_ERROR`), tipo y formato deducidos del paso si no vienen. Se referencian por nombre (único en la plantilla, sin distinguir mayúsculas); máximo 20. `warnings` con `UNKNOWN_FULLDATA_KEY` si ningún paso de la plantilla escribe la clave. `exportTablesSource` dice de dónde saca sus tablas una campaña nueva: `template` (las de la plantilla), `sourceCampaign` (copia las de `sourceCampaignId`) o `none`.
 - **Errores:** `409 TEMPLATE_NAME_TAKEN` y `404 TEMPLATE_NOT_FOUND`.
 - **uids compartidos:** las campañas creadas desde la misma plantilla comparten uids de pasos.
 
