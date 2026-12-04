@@ -94,6 +94,7 @@ export function registerSatvoltExportTableCommands(satvolt: Command): void {
     )
     .option('--name <name>', 'Table name')
     .option('--description <text>', 'Description')
+    .option('--row-mode <mode>', 'leads or google_places (linked businesses of a parcel cluster campaign)')
     .option('--columns <spec>', '"Label=path[:type];..." or JSON array, @file or -')
     .option('--data <json>', 'Full body as JSON, @file or -; flags override its fields')
     .action(async (campaignId, opts) => {
@@ -102,6 +103,7 @@ export function registerSatvoltExportTableCommands(satvolt: Command): void {
         const body: Record<string, unknown> = opts.data ? readJsonArg(opts.data, '--data') : {};
         if (opts.name) body.name = opts.name;
         if (opts.description) body.description = opts.description;
+        if (opts.rowMode !== undefined) body.rowMode = opts.rowMode;
         if (opts.columns) body.columns = parseColumns(opts.columns);
         if (!body.name) throw new Error('--name is required');
         if (!Array.isArray(body.columns) || body.columns.length === 0) throw new Error('--columns is required');
@@ -143,6 +145,7 @@ export function registerSatvoltExportTableCommands(satvolt: Command): void {
     )
     .option('--name <name>', 'New name')
     .option('--description <text>', 'New description')
+    .option('--row-mode <mode>', 'leads or google_places (linked businesses of a parcel cluster campaign)')
     .option('--columns <spec>', 'Replace all columns: "Label=path[:type];..." or JSON')
     .action(async (tableId, opts) => {
       const global = getGlobalOpts(tables);
@@ -150,6 +153,7 @@ export function registerSatvoltExportTableCommands(satvolt: Command): void {
         const body: Record<string, unknown> = {};
         if (opts.name) body.name = opts.name;
         if (opts.description !== undefined) body.description = opts.description;
+        if (opts.rowMode !== undefined) body.rowMode = opts.rowMode;
         if (opts.columns) body.columns = parseColumns(opts.columns);
         if (Object.keys(body).length === 0) throw new Error('Nothing to change');
         output(await call(satvoltClient(global), 'patch', `/export-tables/${tableId}`, { data: body }), global);

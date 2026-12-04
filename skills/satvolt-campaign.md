@@ -1,4 +1,4 @@
-Crea, configura y explota una campaña de Satvolt (captación de leads B2B desde Google Maps con un pipeline de enriquecimiento) usando `suntropy satvolt`. Todo lo que aquí se hace es lo mismo que permite la web de Satvolt; la CLI habla con la API pública de Satvolt con la credencial de `suntropy auth` (ver «Conexión» en `satvolt-cli`).
+Crea, configura y explota una campaña de Satvolt (captación de leads B2B desde Google Maps con un pipeline de enriquecimiento) usando `suntropy satvolt`. La CLI habla con la API pública de Satvolt con la credencial de `suntropy auth` (ver «Conexión» en `satvolt-cli`).
 
 Cada acción del pipeline gasta créditos por lead. Habla siempre en créditos, nunca en euros: el precio del crédito depende de cada cliente y no lo conoces. Antes de arrancar o reanudar una campaña, enseña al usuario el coste estimado y pide confirmación.
 
@@ -10,12 +10,18 @@ Las campañas nuevas de Maps van **por sectores**: buscan un sector, terminan su
 >
 > **¿Empresas concretas en vez de una zona?** Si el usuario da nombres de empresas (de 1 a 10: un lead inbound, «analiza Geesol», «¿estas tres naves tienen paneles?») y no un área, un radio o un municipio, este no es tu flujo: sigue `satvolt-named-leads`, que crea la campaña solo con esas empresas y ejecuta los pasos uno a uno.
 
+## Clústeres de uso industrial o comercial
+
+Consulta `suntropy satvolt catalog parcel-clusters` y confirma el territorio, la edición y el uso cubiertos. Guarda la selección en un JSON, por ejemplo `{"leadSource":"parcel_clusters","parcelClusters":{"dataset":"<id publicado>","use":"industrial","layers":[]}}`. Usa `campaigns estimate --data @seleccion.json`. Explica candidatas, celdas ocupadas y créditos de descubrimiento. Crea el borrador con `campaigns create --data @seleccion.json --name "Inventario" --steps '[]'` y los límites acordados.
+
+Cada parcela es un lead. Si pide identificar empresas, añade `FIND_LEAD_IN_PARCEL` y presupuesta también `businessMatchMaxCredits` por parcela. Las capas ordenan la exploración por densidad. Una tabla con `--row-mode leads` muestra las parcelas. Con el paso habilitado, `--row-mode google_places` muestra una fila por ficha asignada, con `lead.commercialName`, `lead.googlePlacesID`, `lead.referenceId` y `fullData.parcelBusiness.match` (interior o cercana). El mapa de la campaña muestra sus sectores. La creación se realiza desde Alexandria o la API.
+
 ## Parámetros de entrada
 
 | Parámetro | Obligatorio | Default |
 |-----------|-------------|---------|
 | Nombre de la campaña | Sí | - |
-| Área: centro + radio, rectángulo o polígono | Sí | - |
+| Área dibujada o territorio y edición del catálogo para clústeres | Sí | - |
 | Consulta de texto (en vez de búsqueda por cercanía) | No | - |
 | Máximo de leads | No | sin límite |
 | Techo de gasto en créditos | No | 100.000 créditos |
