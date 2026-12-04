@@ -153,6 +153,17 @@ function deliverySummary(campaign: any, campaignId: number | string): string {
  * Polygons accept [[lat,lng],...], [{lat,lng},...] or GeoJSON (Polygon geometry
  * or Feature), whose coordinates are [lng,lat].
  */
+function applyCampaignArea(opts: Record<string, string | undefined>, body: Record<string, unknown>) {
+  if (opts.circle !== undefined || opts.radius !== undefined || opts.bounds !== undefined || opts.polygon !== undefined) {
+    body.area = buildArea(opts);
+  }
+  if (body.leadSource === 'parcel_clusters') {
+    if (!body.parcelClusters || body.area) throw new Error('Cluster campaigns require a parcelClusters selection as their area');
+  } else if (!body.area) {
+    throw new Error('An area is required: --circle/--radius, --bounds or --polygon');
+  }
+}
+
 function buildArea(opts: Record<string, string | undefined>) {
   const given = ['circle', 'polygon', 'bounds'].filter((k) => opts[k] !== undefined);
   if (given.length !== 1) {
@@ -327,11 +338,8 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
         const body: Record<string, unknown> = opts.data ? readJsonArg(opts.data, '--data') : {};
         const parcelMode = applyParcelFields(opts, body);
         if (opts.name) body.name = opts.name;
-        if (opts.circle !== undefined || opts.polygon !== undefined || opts.bounds !== undefined) {
-          body.area = buildArea(opts);
-        }
         if (!body.name) throw new Error('--name is required');
-        if (!body.area) throw new Error('An area is required: --circle/--radius, --bounds or --polygon');
+        applyCampaignArea(opts, body);
         if (opts.template && opts.fromCampaign) throw new Error('Use either --template or --from-campaign, not both');
         if (opts.template) body.templateId = opts.template;
         if (opts.fromCampaign) body.fromCampaignId = parseId(opts.fromCampaign, '--from-campaign');
@@ -417,14 +425,16 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
     .option('--from-campaign <id>', 'Take business groups and query from another Maps campaign')
     .option('--business-groups <ids>', 'Comma-separated group ids or raw Google Places types. See: satvolt catalog business-groups')
     .option('--search-query <text>', 'Places text search with this query instead of nearby search (matches names, not categories)')
+    .option('--data <json>', 'Full estimate body (JSON, @file or -), including a parcel_clusters selection')
     .option('--sample <n>', 'Sample places to return (1-100, default 20)')
     .option('--offset <n>', 'Skip this many sample places (to page through them)');
   addParcelOptions(campaigns.commands[campaigns.commands.length - 1])
     .action(async (opts) => {
       const global = getGlobalOpts(campaigns);
       try {
-        const body: Record<string, unknown> = { area: buildArea(opts) };
+        const body: Record<string, unknown> = opts.data ? readJsonArg(opts.data, '--data') : {};
         const parcelMode = applyParcelFields(opts, body);
+        applyCampaignArea(opts, body);
         if (opts.template && opts.fromCampaign) throw new Error('Use either --template or --from-campaign, not both');
         if (opts.template) body.templateId = opts.template;
         if (opts.fromCampaign) body.fromCampaignId = parseId(opts.fromCampaign, '--from-campaign');
