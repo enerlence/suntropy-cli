@@ -7,6 +7,7 @@ import { STUDIES } from '../../api/ops/studies.js';
 import { REFERENCE } from '../../api/ops/reference.js';
 import { KITS, inventoryOps } from '../../api/ops/inventory.js';
 import { resourceByName } from '../inventory/resources.js';
+import { addBatteryConfigOptions, batteriesConfigurationOf, inventoryBattery } from './batteries.js';
 import { loadConfig, getActiveProfile } from '../../config.js';
 import { output, outputError, type OutputOptions } from '../../output.js';
 
@@ -1274,34 +1275,75 @@ export function registerStudyBuilderCommands(studies: Command): void {
     });
 
   // --- set batteries ---
-  set
-    .command('batteries')
-    .description(
-      'Enable/disable batteries and set configuration.\n' +
-      'Example: suntropy studies set batteries --file study.json --enable --battery-id 789 --count 1'
-    )
-    .option('--file <path>', 'Study file path')
-    .option('--enable', 'Enable batteries')
-    .option('--disable', 'Disable batteries')
-    .option('--battery-id <n>', 'Battery ID from inventory')
-    .option('--count <n>', 'Number of batteries')
-    .action(async (opts) => {
+  // The battery integrated in the solar study, in the model the app reads:
+  // activeBatteries + batteriesConfiguration {batteries (the inventory battery),
+  // capacity, includedModules, cost, strategy, options}. It used to write
+  // batteryId/batteriesNumber, which the app ignores.
+  addBatteryConfigOptions(
+    set
+      .command('batteries')
+      .summary('Battery integrated in the solar study (local file; results via `studies batteries set`)')
+      .description(
+        'Put the battery integrated in the solar study (local file): the inventory battery, its capacity or modules, cost, ' +
+        'management strategy and options, as the app keeps them. The results with battery are NOT calculated locally: ' +
+        'after `studies save`, run `studies batteries set <studyId>` (or open the study in the app) to calculate them.\n' +
+        'Example: suntropy studies set batteries --file study.json --battery-id 789 --strategy timeOfUse --cost 4500\n' +
+        '         suntropy studies set batteries --file study.json --disable'
+      )
+      .option('--file <path>', 'Study file path')
+      .option('--enable', 'Turn the battery on (default when --battery-id is given)')
+      .option('--disable', 'Turn the battery off (keeps its configuration)')
+      .addOption(new Option('--count <n>', 'Removed: use --capacity or --modules').hideHelp()),
+  ).action(async (opts) => {
       try {
-        const result = updateStudy(resolveFile(opts), (study) => {
-          if (opts.enable) study.activeBatteries = true;
-          if (opts.disable) study.activeBatteries = false;
-          if (opts.batteryId) {
-            // Store battery reference — the full battery object would be fetched when calculating
-            const config = (study.batteriesConfiguration || {}) as Record<string, unknown>;
-            config.batteryId = parseInt(opts.batteryId);
-            if (opts.count) config.batteriesNumber = parseInt(opts.count);
+        if (opts.count !== undefined) {
+          throw new Error('--count is gone (the app never read it): give --capacity <kWh> or --modules <kWh>:<quantity> for modular batteries');
+        }
+        if (opts.enable && opts.disable) throw new Error('--enable and --disable go apart');
+        const global = getGlobalOpts(studies);
+        const filePath = resolveFile(opts);
+        const configures = ['batteryId', 'capacity', 'modules', 'cost', 'strategy', 'solarForecast', 'allowGridCharging',
+          'dischargeInMidPeriods', 'backupReserve', 'peakShavingMargin', 'minContractedPower'].some((k) => opts[k] !== undefined);
+        if (!configures && !opts.enable && !opts.disable) {
+          throw new Error('give --battery-id (and the rest of the configuration), --enable or --disable');
+        }
+        if (opts.capacity !== undefined && opts.modules) throw new Error('--capacity and --modules go apart (the modules give the capacity)');
+        // Read the inventory before touching the file.
+        const battery = opts.batteryId !== undefined ? await inventoryBattery(global as any, opts.batteryId) : undefined;
+        let config: Record<string, any> | undefined;
+        const result = updateStudy(filePath, (study) => {
+          if (configures) {
+            config = batteriesConfigurationOf(study.batteriesConfiguration as Record<string, any> | undefined, battery, opts);
             study.batteriesConfiguration = config;
           }
+          if (opts.disable) study.activeBatteries = false;
+          else if (opts.enable || battery) study.activeBatteries = true;
+          if (opts.enable && !(study.batteriesConfiguration as Record<string, any> | undefined)?.batteries) {
+            throw new Error('the study has no battery yet: give --battery-id');
+          }
+          config = study.batteriesConfiguration as Record<string, any>;
           return undefined;
         });
-        output(result, getGlobalOpts(studies));
+        const study = readStudy(filePath);
+        output({
+          ...result,
+          activeBatteries: Boolean(study.activeBatteries),
+          battery: config?.batteries
+            ? {
+                batteryId: config.batteries.batteryId,
+                name: config.batteries.name,
+                capacityKwh: config.capacity ?? null,
+                modules: config.includedModules?.length ? config.includedModules : undefined,
+                strategy: config.strategy ?? null,
+                cost: config.cost?.value ?? null,
+              }
+            : null,
+          note:
+            'Results with the battery are not calculated in the local file. Save the study (`studies save`) and run ' +
+            '`studies batteries set <studyId>` (same flags) to calculate them, or open it in the app.',
+        }, global);
       } catch (err) {
-        outputError(err instanceof Error ? err : new Error(String(err)));
+        outputError(handleApiError(err));
       }
     });
 

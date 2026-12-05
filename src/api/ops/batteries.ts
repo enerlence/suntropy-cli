@@ -21,6 +21,8 @@ export const PLANT_CURVE_METRICS = ['consumption', 'pv_yield', 'grid_import', 'g
 
 export interface BatterySource {
   studyId?: string;
+  /** A saved solar study (its integrated battery, curves and tariff) as the source. */
+  solarStudyId?: string;
   study?: Json;
 }
 export interface BatteryChoice {
@@ -72,6 +74,50 @@ export const BATTERIES = {
     v2: custom(async (ctx, input) =>
       (await send(ctx, 'post', '/calculations/battery-optimization', { body: bodyOf(input as Json), timeout: SLOW }))?.data,
     ),
+  }),
+};
+
+/** What `studies batteries set` sends: the battery integrated in a solar study. */
+export interface SolarStudyBatteryInput {
+  batteryId?: number;
+  capacityKwh?: number;
+  modules?: { capacityOfModule: number; quantity: number }[];
+  cost?: number;
+  strategy?: string;
+  options?: {
+    solarForecast?: boolean;
+    allowGridCharging?: boolean;
+    dischargeInMidPeriods?: boolean;
+    backupReservePercentage?: number;
+    peakShavingMarginPercentage?: number;
+    minContractedPowerKw?: number;
+  };
+}
+
+const solarStudyBatteryPath = (api: 'v1' | 'v2', id: string) =>
+  api === 'v1' ? `/api/solar-study/${encodeURIComponent(id)}/batteries` : `/studies/solar/${encodeURIComponent(id)}/batteries`;
+
+/**
+ * The battery integrated in a saved solar study (`activeBatteries` +
+ * `batteriesConfiguration`, what the app shows in the study's battery step).
+ * The server reads the inventory battery, writes the configuration the app
+ * uses, recalculates the results with the battery and saves a new revision.
+ * v1: Solar `/api/solar-study/:id/batteries`; v2: gateway `/studies/solar/:id/batteries` ({data}).
+ */
+export const SOLAR_STUDY_BATTERY = {
+  get: operation<{ id: string }, Json>('studies.batteries.get', {
+    v1: custom(async (ctx, { id }) => send(ctx, 'get', solarStudyBatteryPath('v1', id))),
+    v2: custom(async (ctx, { id }) => (await send(ctx, 'get', solarStudyBatteryPath('v2', id)))?.data),
+  }),
+  set: operation<{ id: string; battery: SolarStudyBatteryInput }, Json>('studies.batteries.set', {
+    v1: custom(async (ctx, { id, battery }) => send(ctx, 'put', solarStudyBatteryPath('v1', id), { body: bodyOf(battery as Json), timeout: SLOW })),
+    v2: custom(async (ctx, { id, battery }) =>
+      (await send(ctx, 'put', solarStudyBatteryPath('v2', id), { body: bodyOf(battery as Json), timeout: SLOW }))?.data,
+    ),
+  }),
+  remove: operation<{ id: string }, Json>('studies.batteries.remove', {
+    v1: custom(async (ctx, { id }) => send(ctx, 'delete', solarStudyBatteryPath('v1', id), { timeout: SLOW })),
+    v2: custom(async (ctx, { id }) => (await send(ctx, 'delete', solarStudyBatteryPath('v2', id), { timeout: SLOW }))?.data),
   }),
 };
 

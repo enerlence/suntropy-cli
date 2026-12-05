@@ -57,6 +57,9 @@ Las rutas v1 son relativas al servicio; las v2, a `/api/v2`. El contrato de refe
 | `ppa templates get` | GET `/solar/solar-study/ppa-templates/:id` | GET `/ppa-templates/:id` | A8 |
 | `ppa calculate` | POST `/solar/solar-study/calculate-ppa-on-study` `{ data, ppaTemplateId }` | POST `/calculations/ppa` `{ study, ppaTemplateId }` | A9 |
 | `studies save` | POST `/solar/solar-study?idSolarStudyState&creditAmount&saveAsNew` | Con `_id` y sin `--save-as-new`: PUT `/studies/solar/:_id?stateId`. Si no: POST `/studies/solar?idSolarStudyState[&saveAsNew=true]` sin `_id`. `--credit-amount` se ignora con aviso | A10 |
+| `studies batteries get\|set\|remove` | GET/PUT/DELETE `/solar/api/solar-study/:id/batteries` | GET/PUT/DELETE `/studies/solar/:id/batteries` (`{data}`) | batería integrada en el estudio solar |
+| `studies set batteries --battery-id` (fichero local) | GET `/solar/solar-battery/:id` | GET `/inventory/batteries/:id` | inventario |
+| `battery-studies simulate\|optimize --solar-study` | POST `/solar/api/batteries/simulation\|optimization` `{ solarStudyId }` | POST `/calculations/battery-simulation\|optimization` `{ solarStudyId }` | |
 | `studies comment` | POST `/solar/solar-study/addSolarStudyComment/:id` | POST `/studies/solar/:id/comments` (sin `creationUserUID` si el perfil no tiene persona) | A11 |
 | `consumption periods`, `studies set consumption` (periodos/meses), `studies calculate-results` | GET `/periods/periodos?idTarifa&idZona&fechaInicio&fechaFin&market` | GET `/reference/periods?tariffId&zoneId&startDate&endDate&market` | A12 |
 | `studies set tariff` | GET `/periods/tarifas-atr?pais` y `/periods/zonas?market` | GET `/reference/tariffs?market` y `/reference/zones?market` | A13, A14 |
@@ -148,7 +151,7 @@ Con una clave `sun_` responden `V2_KEY_NOT_SUPPORTED` antes de llamar.
 | `solarform statistics --create` | POST `/solar/solar-form/solar-form-statistics?statsId` | Telemetría anónima del widget |
 | `solarform statistics --update` | PUT `/solar/solar-form/solar-form-statistics` | Ídem, y el tenant sale del body |
 
-Sin llamadas HTTP (iguales con cualquier credencial): `curves *`, `config set|get|list|create-profile|use`, `studies init|validate|set name|market|client|prices|phase|economics|batteries|data|add surface|remove surface|add-comment` y `command-profile`.
+Sin llamadas HTTP (iguales con cualquier credencial): `curves *`, `config set|get|list|create-profile|use`, `studies init|validate|set name|market|client|prices|phase|economics|data|add surface|remove surface|add-comment` y `command-profile`.
 
 ## Diferencias permitidas en la salida (§1.8)
 

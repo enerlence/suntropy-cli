@@ -50,14 +50,27 @@ function studyId(value: string): string {
   return value;
 }
 
-/** `--study <id>` or `--file <study.json>` (the file overrides the saved study field by field). */
-function sourceOf(opts: { study?: string; file?: string }): BatterySource {
-  if (!opts.study && !opts.file) throw new InvalidArgumentError('give --study <batteryStudyId> or --file <study.json>');
+/**
+ * `--study <batteryStudyId>`, `--solar-study <solarStudyId>` or `--file <study.json>`
+ * (the file overrides the saved study field by field).
+ */
+function sourceOf(opts: { study?: string; solarStudy?: string; file?: string }): BatterySource {
+  if (!opts.study && !opts.solarStudy && !opts.file) {
+    throw new InvalidArgumentError('give --study <batteryStudyId>, --solar-study <solarStudyId> or --file <study.json>');
+  }
+  if (opts.study && opts.solarStudy) throw new InvalidArgumentError('--study (battery study) and --solar-study go apart');
+  if (opts.solarStudy && !OBJECT_ID.test(opts.solarStudy)) {
+    throw new InvalidArgumentError('the solar study id is the MongoDB id (24 hex characters, solarStudyId)');
+  }
   return {
     ...(opts.study ? { studyId: studyId(opts.study) } : {}),
+    ...(opts.solarStudy ? { solarStudyId: opts.solarStudy } : {}),
     ...(opts.file ? { study: readJson(opts.file) } : {}),
   };
 }
+
+const SOLAR_STUDY_SOURCE =
+  'Saved solar study: its curves, tariff and integrated battery (to keep the chosen battery in it: `studies batteries set`)';
 
 /**
  * A curve file: a PowerCurve ({days}) or the output of the curve commands
@@ -122,7 +135,8 @@ export function registerBatteryStudiesCommands(program: Command): void {
       'Battery (storage) studies: consumers with or without PV. Create and save them, put real curves in them ' +
         '(from `suntropy consumption datadis curve` or `consumption plant-curves`), simulate a battery with every ' +
         `management strategy (${BATTERY_STRATEGIES.join(', ')}; optimal is a theoretical upper bound) and find the right battery. ` +
-        'Same engine as the Suntropy app.',
+        'Same engine as the Suntropy app. If there is a solar study, the battery goes INSIDE it (`studies batteries set`), ' +
+        'not in a battery study; simulate/optimize take --solar-study to compare batteries on it.',
     );
 
   studies
@@ -322,9 +336,11 @@ export function registerBatteryStudiesCommands(program: Command): void {
     .command('simulate')
     .description(
       'Simulate a battery over the study year with every strategy and print the annual savings of each one, the strategy the app ' +
-        'would choose and its key figures. Without tariff periods (atrTariff + geographicalZone in the study) only selfConsumption works.',
+        'would choose and its key figures. Without tariff periods (atrTariff + geographicalZone in the study) only selfConsumption works. ' +
+        'Source: a battery study (--study), a solar study (--solar-study) or a file.',
     )
     .option('--study <batteryStudyId>', 'Saved battery study')
+    .option('--solar-study <solarStudyId>', SOLAR_STUDY_SOURCE)
     .option('--file <study.json>', 'Study JSON (alone, or overriding the saved study)')
     .option('--battery-id <n>', 'Battery of the inventory (default: the one of the study)', num('--battery-id', { min: 1, integer: true }))
     .option('--capacity <kWh>', 'Capacity: modular battery or a theoretical one without --battery-id', num('--capacity'))
@@ -358,9 +374,10 @@ export function registerBatteryStudiesCommands(program: Command): void {
         '`suntropy inventory catalog import batteries <catalogId>`). --mode inventory ranks the inventory batteries. ' +
         '--goal maximize (default): the smallest capacity reaching 98 % of the best value (payback: the shortest); ' +
         '--goal meet --threshold n: the smallest that meets it. annualSavings and payback compare every strategy and keep the best ' +
-        '(never optimal). Takes a few seconds per capacity or battery.',
+        '(never optimal). Takes a few seconds per capacity or battery. Source: a battery study (--study), a solar study (--solar-study) or a file.',
     )
     .option('--study <batteryStudyId>', 'Saved battery study')
+    .option('--solar-study <solarStudyId>', SOLAR_STUDY_SOURCE)
     .option('--file <study.json>', 'Study JSON (alone, or overriding the saved study)')
     .option('--criterion <name>', BATTERY_CRITERIA.join(' | '), oneOf('--criterion', BATTERY_CRITERIA), 'annualSavings')
     .option('--goal <goal>', 'maximize | meet', oneOf('--goal', ['maximize', 'meet'] as const), 'maximize')

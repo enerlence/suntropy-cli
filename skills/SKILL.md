@@ -54,7 +54,7 @@ Suntropy Connect (inverter monitoring) has its own passwordless session, separat
 
 This skill includes detailed guides for the main workflows:
 
-- [[solar-study]] — Create or edit a complete solar study using the study builder. Covers tariff, consumption, equipment, production, SolarResultCalculator results, economics, comments, and saving to backend. **Also covers querying an existing study's economic/energy KPIs** (annual/monthly savings, excesses, coverage) in a single command — read its "Consulta rapida de un estudio existente" section before answering a tagged comment or email that asks for a study figure, instead of exploring the JSON by hand.
+- [[solar-study]] — Create or edit a complete solar study using the study builder. Covers tariff, consumption, equipment, production, SolarResultCalculator results, economics, comments, and saving to backend. **Also covers querying an existing study's economic/energy KPIs** (annual/monthly savings, excesses, coverage) in a single command — read its "Consulta rapida de un estudio existente" section before answering a tagged comment or email that asks for a study figure, instead of exploring the JSON by hand. **Also covers the battery integrated in a solar study** (`studies batteries get|set|remove`, section "Baterias en un estudio solar").
 - [[inventory-create]] — Create inventory items: solar panels, inverters, batteries, EV chargers, heat pumps, custom assets, and manufacturers.
 - [[inventory-catalog]] — Search Suntropy's equipment catalogue (manufacturer panels, inverters and batteries by brand, model and power) and import a device into the inventory with its full, checked datasheet. Prefer it over creating a commercial device by hand.
 - [[inventory-create-kit]] — Create and assemble solar kits, EV charger kits, and heat pump kits with components and custom assets.
@@ -68,7 +68,7 @@ This skill includes detailed guides for the main workflows:
 - [[satvolt-api]] — Reference of the Satvolt public HTTP API (`/satvolt/api/v1`) used by those commands.
 - [[satvolt-france]] — Campaigns in France: SIRET/NAF from the official registry and real site consumption instead of the Spanish steps.
 - [[curve-forecast]] — **Forecast any curve** (production, consumption…) with TimesFM 3.0: next days/hours with a p10-p90 band, or a backtest that compares the last days with what was expected and flags possible anomalies (a plant producing less than it should). Works straight from `suntropy connect energy`.
-- [[battery-study]] — **Battery (storage) studies**: real hourly consumption from Datadis or from a monitored plant (Suntropy Connect) into the study (`consumption datadis curve`, `consumption plant-curves`, with `--fill synthetic` to rebuild the hours a brand cannot give from the real daily totals, `battery-studies set-curves`), simulation of a battery with every management strategy, and the optimizer that picks the capacity and the battery (inventory or catalogue). Same engine as the app.
+- [[battery-study]] — **Battery (storage) studies**: real hourly consumption from Datadis or from a monitored plant (Suntropy Connect) into the study (`consumption datadis curve`, `consumption plant-curves`, with `--fill synthetic` to rebuild the hours a brand cannot give from the real daily totals, `battery-studies set-curves`), simulation of a battery with every management strategy, and the optimizer that picks the capacity and the battery (inventory or catalogue). Same engine as the app. **If there is a solar study, the battery goes inside it** (`studies batteries set`, see [[solar-study]]), never in a separate battery study.
 - [[connect-monitoring]] — **Suntropy Connect from the CLI**: sign the user up or in without a password (6-digit code by email, or link), read plants, energy, devices and inverter alarms of every connected brand, switch alarm watching on, connect manufacturer accounts (one-time link by default, so the agent never sees credentials) and add the Connect MCP to Claude Code, Codex, Cursor, Claude or ChatGPT (`suntropy mcp add`).
 
 ## Global Options
@@ -95,6 +95,10 @@ suntropy studies list [--limit 20] [--state <state>] [--client-name <name>]
 suntropy studies metadata <id> [--by-study-id]
 suntropy studies get <studyId> [--expand surfaces,results,economics,batteries,consumption,equipment,client,location|all]
 suntropy studies curves <studyId> <consumption|production|net-consumption|excesses> [--stats|--monthly|--daily|--raw|--total]
+
+# Battery integrated in a saved solar study (recalculates and saves a revision)
+suntropy studies batteries get|remove <studyId>
+suntropy studies batteries set <studyId> --battery-id <n> [--capacity <kWh>|--modules 5:2] [--cost <€>] [--strategy <name>]
 
 # Calculate
 suntropy studies calculate-production --lat <n> --lon <n> --power <w> [--angle 30] [--azimuth 180] [--losses 14]
