@@ -216,6 +216,11 @@ suntropy studies comment <studyId> --content "Updated via CLI"
 - `suntropy studies set panel --panel-id <id> --panels-count 12` - Individual panel (sets `peakPowerIntroductionMode: solarPanel`)
 - `suntropy studies set inverter --inverter-id <id>` - Inverter (panel mode)
 
+**Battery integrated in the solar study** (never a separate battery study when there is a solar study):
+- `suntropy studies batteries set <studyId> --battery-id <id> [--capacity <kWh>|--modules 5:2] [--cost <€>] [--strategy timeOfUse]` - Saved study: the server stores the battery, recalculates the results with it and saves a revision (`get` / `remove` too)
+- `suntropy studies set batteries --file study.json --battery-id <id> ...` - Local file: writes the app model (no results with battery until `studies batteries set` after `studies save`)
+- `suntropy battery-studies simulate|optimize --solar-study <studyId>` - Compare batteries on a solar study
+
 **Auto-validation:** Every `set`/`add`/`calculate` command returns the current completion status:
 
 ```json

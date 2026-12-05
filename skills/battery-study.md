@@ -2,10 +2,12 @@ Estudios de almacenamiento (baterías) desde la CLI: consumidores con o sin foto
 
 Requiere `@enerlence/suntropy-cli` con `battery-studies` (`suntropy battery-studies --help`). Funciona con la sesión o clave v1 (`auth set-key`) y con claves `sun_` (API v2). Toda la salida es JSON.
 
+> **Si hay un estudio solar, la batería va dentro de él** con `suntropy studies batteries set <studyId> --battery-id <n>` (ver «Baterías en un estudio solar» en [[solar-study]]). No crees un estudio de baterías aparte ni hagas simulaciones a mano: para comparar baterías sobre ese estudio usa `battery-studies simulate|optimize --solar-study <studyId>`. Esta skill es para consumidores **sin** estudio solar en Suntropy.
+
 ## Cuándo usar esta skill
 
 - El usuario quiere saber si le compensa una batería, cuál y de qué capacidad.
-- Tiene placas (con o sin monitorización) y quiere añadir batería, o no tiene placas y quiere aprovechar las horas baratas.
+- Tiene placas (con o sin monitorización) **sin estudio solar en Suntropy** y quiere añadir batería, o no tiene placas y quiere aprovechar las horas baratas.
 - Hay que meter en un estudio el consumo real de Datadis o de una planta monitorizada.
 
 ## Modelo mental
@@ -77,6 +79,7 @@ suntropy battery-studies save <id> --file estudio.json    # el documento entero
 
 ```bash
 suntropy battery-studies simulate --study <id> --capacity 10
+suntropy battery-studies simulate --solar-study <solarStudyId> --battery-id 5   # sobre un estudio solar (luego studies batteries set)
 suntropy battery-studies simulate --study <id> --battery-id 5 --cost 4500
 suntropy battery-studies optimize --study <id>                                  # capacidad óptima por ahorro anual
 suntropy battery-studies optimize --study <id> --criterion payback              # el retorno más corto

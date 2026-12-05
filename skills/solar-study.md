@@ -418,6 +418,57 @@ suntropy studies add-comment --file $STUDY_FILE --content "Resultados recalculad
 suntropy studies save --file $STUDY_FILE
 ```
 
+## Baterias en un estudio solar
+
+La bateria de un estudio solar va **dentro del propio estudio** (`activeBatteries` + `batteriesConfiguration`: el paso de baterias del estudio en la app). Es el «estudio integrado de baterias».
+
+**Cuando:** el cliente tiene (o va a tener) placas en un estudio solar de Suntropy y pregunta por una bateria, quiere añadirla al presupuesto, cambiarla o quitarla.
+
+**Nunca:**
+- Crear un estudio de baterias aparte (`battery-studies create`) si hay un estudio solar: el estudio de baterias es para consumidores sin estudio solar en Suntropy (sin FV, o con una FV existente que se mide con Datadis o Connect). Ver [[battery-study]].
+- Hacer las simulaciones a mano (tablas, scripts, hojas de calculo) ni recalcular el estudio por tu cuenta: el servidor usa el mismo motor que la app.
+- Escribir `batteriesConfiguration` con `studies set data` ni con campos inventados (`batteryId`, `batteriesNumber`): la app no los lee.
+
+### Estudio ya guardado (lo normal)
+
+```bash
+# 1. (Opcional) comparar baterias o capacidades sobre ESTE estudio
+suntropy battery-studies optimize --solar-study <studyId>                     # capacidad optima por ahorro anual
+suntropy battery-studies optimize --solar-study <studyId> --mode inventory    # ordena las del inventario
+suntropy battery-studies simulate --solar-study <studyId> --battery-id <n> [--cost <€>]
+
+# 2. Poner (o cambiar) la bateria: la guarda en el estudio y recalcula los resultados
+suntropy studies batteries set <studyId> --battery-id <n> [--capacity <kWh> | --modules 5:2,2.5:1] \
+  [--cost <€>] [--strategy selfConsumption|timeOfUse|solarTimeOfUse|peakShaving] \
+  [--no-allow-grid-charging] [--no-discharge-in-mid-periods] [--no-solar-forecast] \
+  [--backup-reserve <%>] [--peak-shaving-margin <%>] [--min-contracted-power <kW>]
+
+# Cambiar solo algo de la bateria actual (sin --battery-id)
+suntropy studies batteries set <studyId> --strategy timeOfUse
+
+# Ver la bateria del estudio y sus KPIs sin y con bateria
+suntropy studies batteries get <studyId>
+
+# Quitarla (activeBatteries off) y recalcular sin bateria
+suntropy studies batteries remove <studyId>
+```
+
+- La bateria tiene que estar en el **inventario**: si viene del catalogo, `suntropy inventory catalog import batteries <catalogId>` primero (ver [[inventory-catalog]]).
+- Baterias modulares: `--capacity` (una de sus `availableCapacities`) o `--modules <kWh del modulo>:<cantidad>`; sin ninguno de los dos el servidor lo rechaza.
+- `--cost` es el precio total de la bateria (€), para el balance y el retorno: pasalo siempre que el usuario lo sepa.
+- `optimal` es una **cota teorica** (conoce el futuro): no la pongas como modo real del estudio.
+- La respuesta trae `revision`, `battery`, `strategy`, `kpis.baseline` / `kpis.withBattery` y `warnings`: da el ahorro con bateria frente a sin ella y cuenta los avisos (p. ej. sin tarifa por periodos solo hay `selfConsumption`).
+- El editor abierto con seguimiento (Alexandria: `follow_study`) carga la nueva revision solo; no hace falta pedir al usuario que recargue.
+
+### Estudio en fichero local (todavia sin guardar)
+
+```bash
+suntropy studies set batteries --file $STUDY_FILE --battery-id <n> [--capacity <kWh> | --modules 5:2] [--cost <€>] [--strategy timeOfUse]
+suntropy studies set batteries --file $STUDY_FILE --disable    # la apaga y conserva la configuracion
+```
+
+Escribe el modelo de la app (la bateria completa del inventario, capacidad, modulos, coste, estrategia y opciones), pero **no calcula los resultados con bateria** en local. Tras `studies save`, ejecuta `studies batteries set <studyId>` (mismos flags) para calcularlos y guardarlos.
+
 ## Comentarios via API (estudios ya guardados)
 
 Para anadir comentarios a un estudio que ya existe en el backend sin descargarlo:
