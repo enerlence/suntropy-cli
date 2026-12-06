@@ -273,7 +273,7 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
         '                     default). Inside a sector, leads go through the pipeline in\n' +
         '                     batches (--lead-batch-size, 25 by default): the next batch\n' +
         '                     starts when the previous one is done. Stopping it at any point\n' +
-        '                     leaves finished leads.\n' +
+        '                     leaves finished leads. `campaigns pace` changes both while it runs.\n' +
         '  full               search every sector at once and put all leads in flight together\n' +
         '                     (to study the whole area fast). `campaigns full-sweep` switches a\n' +
         '                     sectors campaign to full at any time.\n\n' +
@@ -767,6 +767,52 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
         }
         const data = await call(satvoltClient(global), 'patch', `/campaigns/${id}/limits`, {
           data: parseLimitPairs(pairs),
+        });
+        output(data, global);
+      } catch (err) {
+        outputError(satvoltError(err));
+      }
+    });
+
+  // --- pace ---
+  campaigns
+    .command('pace <campaignId>')
+    .summary('Change how many sectors and leads a sectors-mode campaign works on at once, while it runs.')
+    .description(
+      'A campaign in sectors mode keeps --sectors-in-flight sectors in progress (2 by default)\n' +
+        'and lets the leads of a sector in by batches of --lead-batch-size (25 by default).\n' +
+        'Few sectors in flight leave the workers almost idle while the last leads of a batch\n' +
+        'wait for their agents; raising it delivers the same campaign sooner.\n' +
+        'It does not change what is charged, only how much work runs in parallel, and the\n' +
+        'credit cap still applies. On a running campaign the new room is used at once; on a\n' +
+        'paused one it is saved and used by `campaigns unpause`. `default` restores the\n' +
+        'standard value. Only for sectors mode and campaigns that have not finished.\n' +
+        '`campaigns get` shows the current values and sectorProgress.\n' +
+        'Examples:\n' +
+        '  suntropy satvolt campaigns pace 93 --sectors-in-flight 8\n' +
+        '  suntropy satvolt campaigns pace 93 --sectors-in-flight 6 --lead-batch-size 50\n' +
+        '  suntropy satvolt campaigns pace 93 --sectors-in-flight default',
+    )
+    .option('--sectors-in-flight <n>', 'Sectors in progress at a time (1-20), or "default" (2)')
+    .option('--lead-batch-size <n>', 'Leads of a sector in the pipeline at a time (1-500), or "default" (25)')
+    .action(async (campaignId, opts) => {
+      const global = getGlobalOpts(campaigns);
+      try {
+        const id = parseId(campaignId, 'campaignId');
+        const body: Record<string, number | null> = {};
+        const parsePace = (value: string, flag: string) =>
+          value === 'default' ? null : parseIntOption(value, flag);
+        if (opts.sectorsInFlight !== undefined) {
+          body.sectorsInFlight = parsePace(opts.sectorsInFlight, '--sectors-in-flight');
+        }
+        if (opts.leadBatchSize !== undefined) {
+          body.leadBatchSize = parsePace(opts.leadBatchSize, '--lead-batch-size');
+        }
+        if (Object.keys(body).length === 0) {
+          throw new Error('Pass --sectors-in-flight and/or --lead-batch-size.');
+        }
+        const data = await call(satvoltClient(global, 60000), 'patch', `/campaigns/${id}/execution`, {
+          data: body,
         });
         output(data, global);
       } catch (err) {
