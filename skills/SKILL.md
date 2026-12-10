@@ -46,6 +46,10 @@ suntropy auth set-key --key <key>         # alternative: a key the user created 
 
 Since CLI 0.22.0 a `sun_` key works with every command (studies, inventory, calculations, documents, projects, settings, LeadGen and credits): the CLI sends it to the API v2 and prints the same JSON as with a session. By default `--web` asks for 17 scopes (all but analytics, LiDAR and monitoring); `--scopes a,b` narrows them. Only three superadmin/telemetry commands stay on v1 and answer `V2_KEY_NOT_SUPPORTED` with a `sun_` key: `config solarform advanced init-default` and `solarform statistics --create|--update`. A command that only exists in v2 answers `V1_AUTH_NOT_SUPPORTED` with a session token.
 
+Each admitted public API V2 request costs €0.005 (€5 per 1,000), including requests that later fail upstream. All keys on an account share €5 per UTC calendar month with Suntropy Connect. Local file edits make no request. On `402 PAYMENT_REQUIRED`, report the reason and direct the user to Billing. Check the study after a write timeout before retrying. [Usage and billing](https://docs.suntropy.ai/usage)
+
+With a V2 key, creating, reading and updating a solar study uses zero study credits (soles). A locked study is still accessible in full via the API. Opening it for editing in Suntropy shows a one-time unlock price based on its access tariff and the account plan. See [the solar study workflow](solar-study.md).
+
 **Credentials are the user's.** Ask the user before completing a signup, requesting access or granting permissions on their behalf, and never ask for, type or store their password or verification codes. Agents authenticate with `suntropy auth login --web` (the user approves in their browser) or with an API key the user creates for them (`suntropy auth set-key`, or `SUNTROPY_API_KEY`); `auth login` with email and password is for people at their own terminal.
 
 Suntropy Connect (inverter monitoring) has its own passwordless session, separate from `auth`: `suntropy connect login --email <email>` then `suntropy connect login --code <6 digits>`. See [[connect-monitoring]].
