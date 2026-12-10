@@ -427,6 +427,21 @@ never overwrites: a name already in the folder gets ` (2)`, ` (3)`… and file n
 are stripped of any path. Note that an API key acts as its own user (`api-key:<n>`),
 so it sees the shared projects and the private ones created with that same key.
 
+### `suntropy studies pdf` - Study PDF
+
+Generate the PDF of a saved solar study with a template of the account (the document the app exports) and download it. The server renders it in the background; the command waits.
+
+```bash
+suntropy templates list --fields _id,templateName
+suntropy studies pdf <studyId> --template <templateId> --output estudio.pdf
+suntropy studies pdf <studyId> --template <templateId> --quality 2 --timeout 600
+suntropy studies pdf <studyId> --template <templateId> --no-wait   # returns the jobId
+suntropy studies pdf-job <jobId> --output estudio.pdf              # API v2 key
+suntropy studies pdf-jobs                                          # API v2 key
+```
+
+An account can have 5 unfinished PDF jobs at most (`PDF_JOBS_LIMIT`). Jobs and their files expire after 30 minutes.
+
 ### `suntropy shareables` - Shareable Links
 
 Create shareable links for studies (sharing service, exposed under `/templates`).

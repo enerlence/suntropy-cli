@@ -5,6 +5,7 @@ import { STUDIES } from '../../api/ops/studies.js';
 import { output, outputError, outputPaginated, type OutputOptions } from '../../output.js';
 import { registerStudyBuilderCommands } from './builder.js';
 import { registerStudyBatteryCommands } from './batteries.js';
+import { registerStudyPdfCommands } from './pdf.js';
 
 function getGlobalOpts(cmd: Command): OutputOptions & Record<string, any> {
   let root = cmd;
@@ -381,4 +382,5 @@ export function registerStudiesCommands(program: Command): void {
   // Register study builder commands (init, validate, save, pull, set, add, remove, calculate)
   registerStudyBuilderCommands(studies);
   registerStudyBatteryCommands(studies);
+  registerStudyPdfCommands(studies);
 }
