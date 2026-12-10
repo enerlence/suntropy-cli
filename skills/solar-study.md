@@ -1,5 +1,11 @@
 Crea o edita un estudio solar completo usando el study builder de la CLI de Suntropy. El estudio se construye progresivamente en un fichero JSON local, y al final se guarda en el backend. El comando `calculate-results` replica el SolarResultCalculator del frontend para generar los resultados energeticos y economicos completos (spending/savings por periodo, excedentes, cobertura).
 
+## Estudios creados con una clave de la API V2
+
+Crear un estudio solar, leer todos sus datos y actualizarlo por la API V2 consume **0 soles de estudio**. Si aparece `blocked: true`, puedes seguir usando `pull` y `save` con esa clave. Conserva el identificador del estudio al actualizarlo. Cada petición admitida por la API pública V2 cuesta 0,005 € y utiliza el saldo mensual de 5 € compartido con Connect. Los cambios en el JSON local se pueden agrupar antes de guardar. [Consumo y facturación](https://docs.suntropy.ai/usage)
+
+Al abrir el estudio en el editor de Suntropy, la persona verá el origen «API», el identificador de la clave creadora y el precio. Confirmar desbloquea el editor una vez para la cuenta. Un estudio individual cuesta 1 sol con 2.0TD, 3 con 3.0TD y 5 con 6.xTD. Un colectivo cuesta 10 soles. El acceso está incluido en Professional y Enterprise. Muestra el precio que devuelve el editor antes de confirmar.
+
 ## Widgets interactivos (MCP de Suntropy)
 
 > **Si tienes acceso al MCP remoto de Suntropy** (herramientas `open_surfaces_editor`, `open_curve_viewer`, `open_solar_layers_map`, `list_study_curves`) **y estas en una sesion interactiva con el usuario**, usalas como parte del proceso siguiendo las consignas de abajo. Si NO tienes acceso al MCP, ignora esta seccion y opera solo con la CLI.
