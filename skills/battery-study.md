@@ -4,6 +4,9 @@ Requiere `@enerlence/suntropy-cli` con `battery-studies` (`suntropy battery-stud
 
 > **Si hay un estudio solar, la batería va dentro de él** con `suntropy studies batteries set <studyId> --battery-id <n>` (ver «Baterías en un estudio solar» en [[solar-study]]). No crees un estudio de baterías aparte ni hagas simulaciones a mano: para comparar baterías sobre ese estudio usa `battery-studies simulate|optimize --solar-study <studyId>`. Esta skill es para consumidores **sin** estudio solar en Suntropy.
 
+
+Al crear o actualizar un estudio de baterías con la API V2 se aplican las peticiones de uso completadas con HTTP 2xx. El guardado consume cero soles. El primer desbloqueo para editarlo en la aplicación cuesta **1 sol** para toda la cuenta.
+
 ## Cuándo usar esta skill
 
 - El usuario quiere saber si le compensa una batería, cuál y de qué capacidad.
