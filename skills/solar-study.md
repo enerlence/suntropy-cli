@@ -2,7 +2,7 @@ Crea o edita un estudio solar completo usando el study builder de la CLI de Sunt
 
 ## Estudios creados con una clave de la API V2
 
-Crear un estudio solar, leer todos sus datos y actualizarlo por la API V2 consume **0 soles de estudio**. Si aparece `blocked: true`, puedes seguir usando `pull` y `save` con esa clave. Conserva el identificador del estudio al actualizarlo. Cada petición admitida por la API pública V2 cuesta 0,005 € y utiliza el saldo mensual de 5 € compartido con Connect. Los cambios en el JSON local se pueden agrupar antes de guardar. [Consumo y facturación](https://docs.suntropy.ai/usage)
+Crear un estudio solar, leer todos sus datos y actualizarlo por la API V2 consume **0 soles de estudio**. Si aparece `blocked: true`, puedes seguir usando `pull` y `save` con esa clave. Conserva el identificador del estudio al actualizarlo. Cada petición de la API pública V2 que termina con HTTP 2xx cuesta 0,005 € y utiliza el saldo mensual de 5 € compartido con Connect. Los cambios en el JSON local se pueden agrupar antes de guardar. [Consumo y facturación](https://docs.suntropy.ai/usage)
 
 Al abrir el estudio en el editor de Suntropy, la persona verá el origen «API», el identificador de la clave creadora y el precio. Confirmar desbloquea el editor una vez para la cuenta. Un estudio individual cuesta 1 sol con 2.0TD, 3 con 3.0TD y 5 con 6.xTD. Un colectivo cuesta 10 soles. El acceso está incluido en Professional y Enterprise. Muestra el precio que devuelve el editor antes de confirmar.
 

@@ -2,7 +2,7 @@ Monitorización de inversores con Suntropy Connect desde la CLI: dar de alta o i
 
 Requiere `@enerlence/suntropy-cli` ≥ 0.19.0 (`npx @enerlence/suntropy-cli …` si no está instalada). Toda la salida es JSON; los errores salen por stderr con un `code` estable y, cuando hay siguiente paso, un campo `next` con el comando exacto.
 
-Las consultas de `suntropy connect` van directamente a Connect. Las plantas y los análisis se facturan según las tarifas de Connect. Si la integración usa la ruta pública `/v2/connect/monitoring/…` con una clave V2, cada petición admitida añade 0,005 € al mismo saldo mensual de 5 €. [Consumo y facturación](https://docs.suntropy.ai/usage)
+Las consultas de `suntropy connect` van directamente a Connect. Las plantas y los análisis se facturan según las tarifas de Connect. Si la integración usa la ruta pública `/v2/connect/monitoring/…` con una clave V2, cada petición que termina con HTTP 2xx consume 0,005 € del mismo saldo mensual de 5 €. [Consumo y facturación](https://docs.suntropy.ai/usage)
 
 ## Cuándo usar esta skill
 
