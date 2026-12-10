@@ -48,7 +48,7 @@ Since CLI 0.22.0 a `sun_` key works with every command (studies, inventory, calc
 
 Each metered public API V2 request that completes with HTTP 2xx costs €0.005 (€5 per 1,000). Redirects, errors and interrupted responses cost €0. All keys on an account share €5 per UTC calendar month with Suntropy Connect. Local file edits make no request. On `402 PAYMENT_REQUIRED`, report the reason and direct the user to Billing. Check the study after a write timeout before retrying. [Usage and billing](https://docs.suntropy.ai/usage)
 
-With a V2 key, creating, reading and updating a solar study uses zero study credits (soles). A locked study is still accessible in full via the API. Opening it for editing in Suntropy shows a one-time unlock price based on its access tariff and the account plan. See [the solar study workflow](solar-study.md).
+With a V2 key, creating, reading and updating a study uses zero study credits (soles). A locked study is still accessible in full via the API. The editor shows the originating API key ID. Confirming the unlock costs 1 sol per study for the whole account, across all plans and study types. See [the solar study workflow](solar-study.md).
 
 **Credentials are the user's.** Ask the user before completing a signup, requesting access or granting permissions on their behalf, and never ask for, type or store their password or verification codes. Agents authenticate with `suntropy auth login --web` (the user approves in their browser) or with an API key the user creates for them (`suntropy auth set-key`, or `SUNTROPY_API_KEY`); `auth login` with email and password is for people at their own terminal.
 
