@@ -352,7 +352,7 @@ Si se añadió antes un paso con `steps add` y nunca se ejecutó, `steps list` l
 suntropy satvolt steps run <campaignId> <uid>
 ```
 
-Para repetir un paso en leads concretos (p. ej. tras un fallo) usa `leads run-step <campaignId> <leadId> <uid|ACCIÓN>`: solo ese paso, o `--continue` para seguir el pipeline. La skill `satvolt-lead-troubleshooting` detalla cuándo usar cada uno.
+Para repetir un paso en leads concretos (p. ej. tras un fallo) usa `leads run-step <campaignId> <leadId> <uid|ACCIÓN>`: solo ese paso, o `--continue` para seguir el pipeline. La skill `satvolt-lead-troubleshooting` detalla cuándo usar cada uno. Con la campaña pausada o cancelada, `run-step` termina solo ese lead y la campaña sigue pausada: no se reanudan la búsqueda de sectores ni las tandas (así se terminan los leads a medias que deja una pausa por techo sin reabrir el barrido). Para cerrar un lead que ya tiene todos sus pasos hechos pero no figura como completado, `leads run-step <id> <leadId> COMPLETE` (gratis).
 
 ### Completar una sonda solo con los grandes consumidores
 
