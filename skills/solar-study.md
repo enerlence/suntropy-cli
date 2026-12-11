@@ -475,6 +475,34 @@ suntropy studies set batteries --file $STUDY_FILE --disable    # la apaga y cons
 
 Escribe el modelo de la app (la bateria completa del inventario, capacidad, modulos, coste, estrategia y opciones), pero **no calcula los resultados con bateria** en local. Tras `studies save`, ejecuta `studies batteries set <studyId>` (mismos flags) para calcularlos y guardarlos.
 
+## PDF del estudio (headless, sin abrir la app)
+
+Con el estudio **guardado** (`studies save` → tienes su `_id`), genera el mismo PDF que exporta la app, con una plantilla de la cuenta:
+
+```bash
+# 1. Elegir plantilla (solo las de estudio solar sirven)
+suntropy templates list --fields _id,templateName --format json
+
+# 2. Generar y descargar (espera hasta 300 s; lo normal son 15-75 s)
+suntropy studies pdf <studyId> --template <templateId> --output $STUDY_DIR/estudio.pdf --format json
+```
+
+Salida: `{"jobId":"…","state":"ready","documentId":48213,"memoryMib":512,"seconds":41.2,"file":"/…/estudio.pdf","bytes":1834211}`. El PDF queda en `file` y además guardado como documento de la cuenta (`documentId`).
+
+Flujo completo sin editor: pasos 0-11 de esta guía (`init` → tarifa → consumo → superficie → producción → `calculate-results` → `validate` → `save`) y, con el `_id` que devuelve `save`, `studies pdf`.
+
+Reglas:
+
+- **El estudio tiene que estar guardado y calculado.** El PDF se pinta con lo que hay en el backend: si faltan `results` o `economicResults`, las páginas de resultados salen vacías. Ejecuta `studies validate` y `studies save` antes. Tras cualquier cambio, vuelve a guardar y genera otro PDF.
+- **Pregunta qué plantilla usar** si la cuenta tiene varias y el usuario no lo ha dicho; no elijas por él salvo que solo haya una.
+- `--quality 1|1.5|2|3` solo sube la resolución de mapas y fotos (el texto y las gráficas son vectoriales siempre). Usa 1 salvo que pidan imprimir en grande: más calidad tarda más.
+- **Máximo 5 PDF a la vez por cuenta.** Con `PDF_JOBS_LIMIT` (429), espera a que termine alguno; no reintentes en bucle. Genera los PDF de uno en uno salvo que te pidan un lote.
+- Si la espera se agota, la salida trae `state: "running"` y el `jobId`: el trabajo sigue. Con clave V2, `suntropy studies pdf-job <jobId> --output <fichero>` lo recoge; con sesión de usuario, repite `studies pdf` con `--timeout` mayor.
+- `state: "failed"` sale con error `PDF_FAILED` y el motivo. No lo reintentes sin cambiar nada más de una vez.
+- Los trabajos caducan a los 30 minutos. `suntropy studies pdf-jobs` (clave V2) lista los vigentes.
+- Con clave V2 el PDF se genera en nombre del usuario que creó la clave (`KEY_OWNER_REQUIRED` si la clave no tiene usuario emisor).
+- No generes el PDF por otra vía (navegador propio, sandbox, HTML a PDF): este comando es el documento oficial de la plantilla.
+
 ## Comentarios via API (estudios ya guardados)
 
 Para anadir comentarios a un estudio que ya existe en el backend sin descargarlo:
