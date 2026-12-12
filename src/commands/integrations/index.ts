@@ -246,6 +246,37 @@ export function registerIntegrationsCommands(program: Command): void {
       }),
     );
 
+  odoo
+    .command('flows')
+    .description(
+      'Show or switch the Odoo → Suntropy flows (switching: admins only). Without flags it\n' +
+      'only shows them. Switching a flow on creates a rule in the account\'s Odoo ("on create"\n' +
+      'of a contact / CRM lead) that notifies Suntropy, which creates a solar study with\n' +
+      'referenceId + integrationSource, linked to the Odoo record; switching it off removes\n' +
+      'the rule. Each study created is API usage billed to the account.\n' +
+      'Examples:\n' +
+      '  suntropy integrations odoo flows\n' +
+      '  suntropy integrations odoo flows --lead-to-study on --partner-to-study off',
+    )
+    .option('--partner-to-study <on|off>', 'New contact (res.partner) in Odoo → study in Suntropy')
+    .option('--lead-to-study <on|off>', 'New CRM lead (crm.lead) in Odoo → study in Suntropy')
+    .action(async (opts) => {
+      try {
+        const global = getGlobalOpts(odoo);
+        const patch: { partnerToStudy?: boolean; leadToStudy?: boolean } = {};
+        if (opts.partnerToStudy !== undefined) patch.partnerToStudy = onOff(opts.partnerToStudy, '--partner-to-study');
+        if (opts.leadToStudy !== undefined) patch.leadToStudy = onOff(opts.leadToStudy, '--lead-to-study');
+        if (!Object.keys(patch).length) {
+          output(await invoke(INTEGRATIONS.odooFlowsGet, global, undefined), global);
+          return;
+        }
+        assertTierAllows('write', 'Switching Odoo flows');
+        output(await invoke(INTEGRATIONS.odooFlowsSet, global, patch), global);
+      } catch (err) {
+        outputError(handleApiError(err));
+      }
+    });
+
   const rules = odoo.command('rules').description('Webhook rules set up inside Odoo that call Suntropy.');
 
   rules

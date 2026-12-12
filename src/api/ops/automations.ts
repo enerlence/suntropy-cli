@@ -142,6 +142,17 @@ export const INTEGRATIONS = {
     v2: v2('get', '/integrations/odoo'),
   }),
 
+  odooFlowsGet: operation<void, unknown>('integrations.odoo.flows.get', {
+    v1: v1('get', '/integrations/connections/odoo/flows', S),
+    v2: v2('get', '/integrations/odoo/flows'),
+  }),
+
+  /** Switches Odoo → Suntropy flows on/off: creates or removes the rules in the account's Odoo. */
+  odooFlowsSet: operation<{ partnerToStudy?: boolean; leadToStudy?: boolean }, unknown>('integrations.odoo.flows.set', {
+    v1: v1('patch', '/integrations/connections/odoo/flows', { ...S, body: (i) => ({ ...i }), timeout: 60_000 }),
+    v2: v2('patch', '/integrations/odoo/flows', { body: (i) => ({ ...i }), timeout: 60_000 }),
+  }),
+
   odooFields: operation<{ model: string }, unknown>('integrations.odoo.fields', {
     v1: v1('get', '/integrations/connections/odoo/fields', { ...S, query: (i) => ({ model: i.model }) }),
     v2: v2('get', '/integrations/odoo/fields', { query: (i) => ({ model: i.model }) }),

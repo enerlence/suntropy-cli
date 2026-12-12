@@ -495,6 +495,7 @@ suntropy integrations links delete <id>
 suntropy integrations hubspot get | properties --object contacts|companies|deals|products
 suntropy integrations hubspot flows --contact-to-study on|off
 suntropy integrations odoo get | fields --model crm.lead | rules list
+suntropy integrations odoo flows [--partner-to-study on|off] [--lead-to-study on|off]   # no flags = show
 suntropy integrations odoo rules set <id> [--active on|off] [--description <text>]
 suntropy integrations odoo rules delete <id>
 
@@ -509,7 +510,7 @@ suntropy studies list --integration-provider hubspot --reference-id <contactId>
 
 - Webhook fields: `label`, `description`, `eventType`, `httpVerb`, `url`, `bodyFormat: "json"`, `bodyJson` (a JSON **string**), `enabled`, `webhookConfig`.
 - **Never put tokens or API keys in the headers.** To call HubSpot or Odoo set `"webhookConfig": { "useIntegrationConnection": "hubspot" | "odoo" }`: Suntropy adds the account's stored credentials. Connecting an account is done in the Suntropy app.
-- `hubspot flows`, `odoo rules set|delete` and writes through `request` need an account admin. `hubspot request` only allows `/crm/…` and `/files/…` paths and prints `{ status, result }`; `odoo request` prints `{ result }`. In the `read` command profile only reads go through (GET, `POST …/search`, Odoo `search_read`, `read`, `search_count`…).
+- `hubspot flows`, switching `odoo flows` (creates/removes the rule in Odoo; each study created is billed API usage), `odoo rules set|delete` and writes through `request` need an account admin. `hubspot request` only allows `/crm/…` and `/files/…` paths and prints `{ status, result }`; `odoo request` prints `{ result }`. In the `read` command profile only reads go through (GET, `POST …/search`, Odoo `search_read`, `read`, `search_count`…).
 
 ### `suntropy satvolt` - Satvolt Campaigns
 

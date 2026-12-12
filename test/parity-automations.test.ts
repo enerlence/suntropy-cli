@@ -105,6 +105,31 @@ const cases: Case[] = [
     expectV2: [{ method: 'GET', path: '/api/v2/integrations/odoo/fields', query: { model: 'crm.lead' } }],
   },
   {
+    name: 'integrations odoo flows (no flags): read',
+    args: ['integrations', 'odoo', 'flows'],
+    v1: { [`GET ${A}/integrations/connections/odoo/flows`]: { partnerToStudy: false, leadToStudy: true } },
+    v2: { 'GET /api/v2/integrations/odoo/flows': env({ partnerToStudy: false, leadToStudy: true }) },
+    expectV1: [{ method: 'GET', path: `${A}/integrations/connections/odoo/flows` }],
+    expectV2: [{ method: 'GET', path: '/api/v2/integrations/odoo/flows' }],
+    check: (o) => assert.deepEqual(o, { partnerToStudy: false, leadToStudy: true }),
+  },
+  {
+    name: 'integrations odoo flows --lead-to-study on: patch with only that flag',
+    args: ['integrations', 'odoo', 'flows', '--lead-to-study', 'on'],
+    v1: { [`PATCH ${A}/integrations/connections/odoo/flows`]: { partnerToStudy: false, leadToStudy: true } },
+    v2: { 'PATCH /api/v2/integrations/odoo/flows': env({ partnerToStudy: false, leadToStudy: true }) },
+    expectV1: [{ method: 'PATCH', path: `${A}/integrations/connections/odoo/flows`, body: { leadToStudy: true } }],
+    expectV2: [{ method: 'PATCH', path: '/api/v2/integrations/odoo/flows', body: { leadToStudy: true } }],
+  },
+  {
+    name: 'integrations odoo flows with both flags',
+    args: ['integrations', 'odoo', 'flows', '--partner-to-study', 'off', '--lead-to-study', 'on'],
+    v1: { [`PATCH ${A}/integrations/connections/odoo/flows`]: { partnerToStudy: false, leadToStudy: true } },
+    v2: { 'PATCH /api/v2/integrations/odoo/flows': env({ partnerToStudy: false, leadToStudy: true }) },
+    expectV1: [{ method: 'PATCH', path: `${A}/integrations/connections/odoo/flows`, body: { partnerToStudy: false, leadToStudy: true } }],
+    expectV2: [{ method: 'PATCH', path: '/api/v2/integrations/odoo/flows', body: { partnerToStudy: false, leadToStudy: true } }],
+  },
+  {
     name: 'integrations odoo rules set --active on --description',
     args: ['integrations', 'odoo', 'rules', 'set', '31', '--active', 'on', '--description', 'Leads'],
     v1: { [`PATCH ${A}/integrations/connections/odoo/webhooks/31`]: { id: 31, active: true } },
@@ -217,4 +242,11 @@ test('in the read profile a write request fails before any request; a read one i
   const h = await runCli(['integrations', 'hubspot', 'request', '/settings/v3/users'], { HOME: tempHome() });
   assert.equal(h.code, 1);
   assert.match(h.stderr, /Only \/crm/);
+});
+
+test('odoo flows: read in the read profile, switching needs write', async () => {
+  assert.equal(classifyPath(['integrations', 'odoo', 'flows']), 'read');
+  const w = await runCli(['integrations', 'odoo', 'flows', '--lead-to-study', 'on'], { HOME: tempHome(), SUNTROPY_COMMAND_PROFILE: 'read' });
+  assert.equal(w.code, 1);
+  assert.match(w.stderr, /COMMAND_PROFILE_DENIED/);
 });
