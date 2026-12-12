@@ -158,13 +158,13 @@ export const INTEGRATIONS = {
     v2: v2('patch', (i) => `/integrations/odoo/webhooks/${i.id}`, { body: ({ id: _id, ...patch }) => patch }),
   }),
 
-  /** A call to HubSpot's API with the account's stored connection: `{ status, data }`. */
+  /** A call to HubSpot's API with the account's stored connection: `{ status, result }`. */
   hubspotRequest: operation<HubspotRequestInput, unknown>('integrations.hubspot.request', {
     v1: v1('post', '/integrations/connections/hubspot/request', { ...S, body: hubspotRequestBody, timeout: 60_000 }),
     v2: v2('post', '/integrations/hubspot/request', { body: hubspotRequestBody, timeout: 60_000 }),
   }),
 
-  /** A call to Odoo (`model.method`) with the account's stored connection: `{ data }`. */
+  /** A call to Odoo (`model.method`) with the account's stored connection: `{ result }`. */
   odooRequest: operation<OdooRequestInput, unknown>('integrations.odoo.request', {
     v1: v1('post', '/integrations/connections/odoo/request', { ...S, body: odooRequestBody, timeout: 60_000 }),
     v2: v2('post', '/integrations/odoo/request', { body: odooRequestBody, timeout: 60_000 }),

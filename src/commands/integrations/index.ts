@@ -182,7 +182,7 @@ export function registerIntegrationsCommands(program: Command): void {
   hubspot
     .command('request <path>')
     .description(
-      'Call HubSpot\'s API (only /crm/… and /files/… paths). Prints { status, data } (HubSpot status and answer).\n' +
+      'Call HubSpot\'s API (only /crm/… and /files/… paths). Prints { status, result } (HubSpot status and answer).\n' +
       REQUEST_NOTE +
       'Examples:\n' +
       '  suntropy integrations hubspot request /crm/v3/objects/contacts/123 --query properties=email,firstname\n' +
@@ -225,7 +225,7 @@ export function registerIntegrationsCommands(program: Command): void {
   odoo
     .command('request <model> <method>')
     .description(
-      'Call an Odoo model method (JSON-2 API). Prints { data } (Odoo answer). --body holds the named\n' +
+      'Call an Odoo model method (JSON-2 API). Prints { result } (Odoo answer). --body holds the named\n' +
       'arguments (domain, fields, limit, ids, vals…).\n' +
       REQUEST_NOTE +
       'Examples:\n' +
