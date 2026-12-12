@@ -95,7 +95,7 @@ Progressive exploration and full study lifecycle.
 
 ```bash
 # Explore
-suntropy studies list [--limit 20] [--state <state>] [--client-name <name>]
+suntropy studies list [--limit 20] [--state <state>] [--client-name <name>] [--integration-provider <id>] [--reference-id <id>]
 suntropy studies metadata <id> [--by-study-id]
 suntropy studies get <studyId> [--expand surfaces,results,economics,batteries,consumption,equipment,client,location|all]
 suntropy studies curves <studyId> <consumption|production|net-consumption|excesses> [--stats|--monthly|--daily|--raw|--total]
@@ -260,6 +260,36 @@ suntropy notifications send --to-user <userUID> --as-alexandria --mention \
 - `--study <solarStudyId>`: makes the notification click through to that study (must be the 24-hex `solarStudyId`, not a UUID — see [[solar-study]]).
 - `--severity info|warning|urgent` (default `info`); `--title <text>`; `--link <url>` (email CTA); `--from-user <userUID>` (overrides the sender).
 - Backed by `POST /notifications` (notifications service). The recipient's client must have notifications enabled and the type not disabled in its config.
+
+### Automations and integrations (`suntropy automations`, `suntropy integrations`)
+
+Build webhooks and HubSpot/Odoo flows. Read the catalog first: events, `${placeholders}` per event and `&{FORMULAS}`.
+
+```bash
+suntropy automations catalog
+suntropy automations webhooks list | get <id> | delete <id>
+suntropy automations webhooks create --file webhook.json        # or --body '<json>'
+suntropy automations webhooks update <id> --file webhook.json
+suntropy automations webhooks run <id> --study <studyId>         # or --data '<json>' (really calls the URL)
+
+suntropy integrations overview
+suntropy integrations links list --entity-type solarStudy --ids <a,b>
+suntropy integrations links set --provider hubspot --entity-type solarStudy --entity-id <id> \
+  --external-model deals --external-id <id> [--external-label <text>]
+suntropy integrations links delete <id>
+suntropy integrations hubspot get | properties --object contacts|companies|deals|products
+suntropy integrations hubspot flows --contact-to-study on|off
+suntropy integrations odoo get | fields --model crm.lead | rules list
+suntropy integrations odoo rules set <id> [--active on|off] [--description <text>]
+suntropy integrations odoo rules delete <id>
+
+# Studies that came from another system
+suntropy studies list --integration-provider hubspot --reference-id <contactId>
+```
+
+- Webhook fields: `label`, `description`, `eventType`, `httpVerb`, `url`, `bodyFormat: "json"`, `bodyJson` (a JSON **string**), `enabled`, `webhookConfig`.
+- **Never put tokens or API keys in the headers.** To call HubSpot or Odoo set `"webhookConfig": { "useIntegrationConnection": "hubspot" | "odoo" }`: Suntropy adds the account's stored credentials. Connecting an account is done in the Suntropy app.
+- `hubspot flows`, `odoo rules set|delete` need an account admin.
 
 ### Satvolt (`suntropy satvolt`)
 

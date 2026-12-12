@@ -110,6 +110,8 @@ const PATH_OVERRIDES: Record<string, CommandTier> = {
   // Llamada genérica a cualquier herramienta del MCP de Connect (incluidas las
   // que escriben, como set_alarm_watch): no puede quedar en el nivel de lectura.
   'connect call': 'write',
+  // `flows` switches the HubSpot → Suntropy flows on or off.
+  'integrations hubspot flows': 'write',
 };
 
 export function classifyPath(segs: string[]): CommandTier {

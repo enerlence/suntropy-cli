@@ -1,0 +1,139 @@
+/**
+ * Automations (webhooks) and integrations with other platforms (HubSpot,
+ * Odoo). v1 goes to the automation service (`/automations`), v2 to the
+ * gateway (`/api/v2/automations`, `/api/v2/integrations`). v1 answers the raw
+ * body, v2 wraps it in `data`: both sides return the same thing.
+ */
+import { operation, v1, v2 } from '../core.js';
+import type { Json } from '../translate.js';
+
+const S = { service: 'automations' as const };
+
+type Id = { id: string | number };
+type Deleted = { deleted: true; id: string | number };
+const deleted = (_d: unknown, i: Id): Deleted => ({ deleted: true, id: i.id });
+
+export interface WebhookRunInput {
+  id: string | number;
+  studyId?: string;
+  data?: Json;
+}
+
+export interface LinksQuery {
+  entityType: string;
+  entityIds: string;
+}
+
+export interface LinkInput {
+  provider: string;
+  entityType: string;
+  entityId: string;
+  externalModel: string;
+  externalId: string;
+  externalLabel?: string;
+}
+
+const runBody = (i: WebhookRunInput): Json =>
+  i.studyId !== undefined ? { studyId: i.studyId } : { data: i.data };
+
+export const AUTOMATIONS = {
+  /** Events, placeholders and formulas a webhook can use. */
+  catalog: operation<void, unknown>('automations.catalog', {
+    v1: v1('get', '/webhook/catalog', S),
+    v2: v2('get', '/automations/catalog'),
+  }),
+
+  list: operation<void, unknown>('automations.webhooks.list', {
+    v1: v1('get', '/webhook', S),
+    v2: v2('get', '/automations/webhooks'),
+  }),
+
+  get: operation<Id, unknown>('automations.webhooks.get', {
+    v1: v1('get', (i) => `/webhook/${i.id}`, S),
+    v2: v2('get', (i) => `/automations/webhooks/${i.id}`),
+  }),
+
+  create: operation<{ webhook: Json }, unknown>('automations.webhooks.create', {
+    v1: v1('post', '/webhook', { ...S, body: (i) => i.webhook }),
+    v2: v2('post', '/automations/webhooks', { body: (i) => i.webhook }),
+  }),
+
+  update: operation<Id & { webhook: Json }, unknown>('automations.webhooks.update', {
+    v1: v1('put', (i) => `/webhook/${i.id}`, { ...S, body: (i) => i.webhook }),
+    v2: v2('put', (i) => `/automations/webhooks/${i.id}`, { body: (i) => i.webhook }),
+  }),
+
+  delete: operation<Id, Deleted>('automations.webhooks.delete', {
+    v1: v1('delete', (i) => `/webhook/${i.id}`, { ...S, out: deleted }),
+    v2: v2('delete', (i) => `/automations/webhooks/${i.id}`, { out: deleted }),
+  }),
+
+  /** Fires a webhook now with a study (`{ studyId }`) or raw data (`{ data }`) as its payload. */
+  run: operation<WebhookRunInput, unknown>('automations.webhooks.run', {
+    v1: v1('post', (i) => `/webhook/${i.id}/run`, { ...S, body: runBody, timeout: 120_000 }),
+    v2: v2('post', (i) => `/automations/webhooks/${i.id}/run`, { body: runBody, timeout: 120_000 }),
+  }),
+};
+
+export const INTEGRATIONS = {
+  overview: operation<void, unknown>('integrations.overview', {
+    v1: v1('get', '/integrations/overview', S),
+    v2: v2('get', '/integrations'),
+  }),
+
+  linksList: operation<LinksQuery, unknown>('integrations.links.list', {
+    v1: v1('get', '/integrations/links', { ...S, query: (i) => ({ ...i }) }),
+    v2: v2('get', '/integrations/links', { query: (i) => ({ ...i }) }),
+  }),
+
+  linksSet: operation<LinkInput, unknown>('integrations.links.set', {
+    v1: v1('put', '/integrations/links', { ...S, body: (i) => ({ ...i }) }),
+    v2: v2('put', '/integrations/links', { body: (i) => ({ ...i }) }),
+  }),
+
+  linksDelete: operation<Id, Deleted>('integrations.links.delete', {
+    v1: v1('delete', (i) => `/integrations/links/${i.id}`, { ...S, out: deleted }),
+    v2: v2('delete', (i) => `/integrations/links/${i.id}`, { out: deleted }),
+  }),
+
+  hubspotGet: operation<void, unknown>('integrations.hubspot.get', {
+    v1: v1('get', '/integrations/connections/hubspot', S),
+    v2: v2('get', '/integrations/hubspot'),
+  }),
+
+  hubspotProperties: operation<{ object: string }, unknown>('integrations.hubspot.properties', {
+    v1: v1('get', '/integrations/connections/hubspot/properties', { ...S, query: (i) => ({ object: i.object }) }),
+    v2: v2('get', '/integrations/hubspot/properties', { query: (i) => ({ object: i.object }) }),
+  }),
+
+  hubspotFlows: operation<{ contactToStudy: boolean }, unknown>('integrations.hubspot.flows', {
+    v1: v1('patch', '/integrations/connections/hubspot/flows', { ...S, body: (i) => ({ contactToStudy: i.contactToStudy }) }),
+    v2: v2('patch', '/integrations/hubspot/flows', { body: (i) => ({ contactToStudy: i.contactToStudy }) }),
+  }),
+
+  odooGet: operation<void, unknown>('integrations.odoo.get', {
+    v1: v1('get', '/integrations/connections/odoo', S),
+    v2: v2('get', '/integrations/odoo'),
+  }),
+
+  odooFields: operation<{ model: string }, unknown>('integrations.odoo.fields', {
+    v1: v1('get', '/integrations/connections/odoo/fields', { ...S, query: (i) => ({ model: i.model }) }),
+    v2: v2('get', '/integrations/odoo/fields', { query: (i) => ({ model: i.model }) }),
+  }),
+
+  odooRules: operation<void, unknown>('integrations.odoo.rules.list', {
+    v1: v1('get', '/integrations/connections/odoo/webhooks', S),
+    v2: v2('get', '/integrations/odoo/webhooks'),
+  }),
+
+  /** What may change in an Odoo rule: `active` and/or `description` (plain text, ≤ 2000 chars). */
+  odooRuleUpdate: operation<Id & { active?: boolean; description?: string }, unknown>('integrations.odoo.rules.set', {
+    v1: v1('patch', (i) => `/integrations/connections/odoo/webhooks/${i.id}`, { ...S, body: ({ id: _id, ...patch }) => patch }),
+    v2: v2('patch', (i) => `/integrations/odoo/webhooks/${i.id}`, { body: ({ id: _id, ...patch }) => patch }),
+  }),
+
+  odooRuleDelete: operation<Id, Deleted>('integrations.odoo.rules.delete', {
+    v1: v1('delete', (i) => `/integrations/connections/odoo/webhooks/${i.id}`, { ...S, out: deleted }),
+    v2: v2('delete', (i) => `/integrations/odoo/webhooks/${i.id}`, { out: deleted }),
+  }),
+};

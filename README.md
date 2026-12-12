@@ -476,6 +476,36 @@ suntropy templates list --fields _id,templateName --format csv
 `--type` (default `solarStudy`): `solarStudy | colectiveSolarStudy | veChargerStudy | generic`.
 `generic` lists the untyped templates (sends no `templateIdentifier` filter).
 
+### `suntropy automations` / `suntropy integrations` - Webhooks and HubSpot/Odoo flows
+
+Build webhooks and HubSpot/Odoo flows. Read the catalog first: events, `${placeholders}` per event and `&{FORMULAS}`.
+
+```bash
+suntropy automations catalog
+suntropy automations webhooks list | get <id> | delete <id>
+suntropy automations webhooks create --file webhook.json        # or --body '<json>'
+suntropy automations webhooks update <id> --file webhook.json
+suntropy automations webhooks run <id> --study <studyId>         # or --data '<json>' (really calls the URL)
+
+suntropy integrations overview
+suntropy integrations links list --entity-type solarStudy --ids <a,b>
+suntropy integrations links set --provider hubspot --entity-type solarStudy --entity-id <id> \
+  --external-model deals --external-id <id> [--external-label <text>]
+suntropy integrations links delete <id>
+suntropy integrations hubspot get | properties --object contacts|companies|deals|products
+suntropy integrations hubspot flows --contact-to-study on|off
+suntropy integrations odoo get | fields --model crm.lead | rules list
+suntropy integrations odoo rules set <id> [--active on|off] [--description <text>]
+suntropy integrations odoo rules delete <id>
+
+# Studies that came from another system
+suntropy studies list --integration-provider hubspot --reference-id <contactId>
+```
+
+- Webhook fields: `label`, `description`, `eventType`, `httpVerb`, `url`, `bodyFormat: "json"`, `bodyJson` (a JSON **string**), `enabled`, `webhookConfig`.
+- **Never put tokens or API keys in the headers.** To call HubSpot or Odoo set `"webhookConfig": { "useIntegrationConnection": "hubspot" | "odoo" }`: Suntropy adds the account's stored credentials. Connecting an account is done in the Suntropy app.
+- `hubspot flows`, `odoo rules set|delete` need an account admin.
+
 ### `suntropy satvolt` - Satvolt Campaigns
 
 Lead-generation campaigns on the Satvolt public API. The route depends on the
