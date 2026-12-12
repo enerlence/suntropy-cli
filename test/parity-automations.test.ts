@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { env, page, parity, type Case } from './parity-helpers.js';
 import { runCli, tempHome } from './helpers.js';
 import { classifyPath } from '../src/access.js';
+import { hubspotTier, odooTier } from '../src/commands/integrations/index.js';
 
 const A = '/automations';
 const CATALOG = { eventTypes: [{ type: 'WON_SOLAR_STUDY_STATE', description: 'won', placeholders: {}, formulas: true }], formulas: [], syntax: {} };
@@ -121,6 +122,41 @@ const cases: Case[] = [
     expectV2: [{ method: 'DELETE', path: '/api/v2/integrations/odoo/webhooks/31' }],
   },
   {
+    name: 'integrations hubspot request: GET with --query, { status, data }',
+    args: ['integrations', 'hubspot', 'request', '/crm/v3/objects/contacts/9', '--query', 'properties=email,firstname', '--query-json', '{"archived":false}'],
+    v1: { [`POST ${A}/integrations/connections/hubspot/request`]: { status: 200, data: { id: '9' } } },
+    v2: { 'POST /api/v2/integrations/hubspot/request': env({ status: 200, data: { id: '9' } }) },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/connections/hubspot/request`, body: { method: 'GET', path: '/crm/v3/objects/contacts/9', query: { archived: 'false', properties: 'email,firstname' } } }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/hubspot/request', body: { method: 'GET', path: '/crm/v3/objects/contacts/9', query: { archived: 'false', properties: 'email,firstname' } } }],
+    check: (o) => assert.deepEqual(o, { status: 200, data: { id: '9' } }),
+  },
+  {
+    name: 'integrations hubspot request: POST with --body',
+    args: ['integrations', 'hubspot', 'request', '/crm/v3/objects/deals', '--method', 'post', '--body', '{"properties":{"dealname":"x"}}'],
+    v1: { [`POST ${A}/integrations/connections/hubspot/request`]: { status: 201, data: { id: '1' } } },
+    v2: { 'POST /api/v2/integrations/hubspot/request': env({ status: 201, data: { id: '1' } }) },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/connections/hubspot/request`, body: { method: 'POST', path: '/crm/v3/objects/deals', body: { properties: { dealname: 'x' } } } }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/hubspot/request', body: { method: 'POST', path: '/crm/v3/objects/deals', body: { properties: { dealname: 'x' } } } }],
+  },
+  {
+    name: 'integrations odoo request <model> <method> --body',
+    args: ['integrations', 'odoo', 'request', 'res.partner', 'search_read', '--body', '{"domain":[["name","ilike","TEST"]],"fields":["name"],"limit":2}'],
+    v1: { [`POST ${A}/integrations/connections/odoo/request`]: { data: [{ id: 1, name: 'TEST' }] } },
+    v2: { 'POST /api/v2/integrations/odoo/request': env({ data: [{ id: 1, name: 'TEST' }] }) },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/connections/odoo/request`, body: { model: 'res.partner', method: 'search_read', body: { domain: [['name', 'ilike', 'TEST']], fields: ['name'], limit: 2 } } }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/odoo/request', body: { model: 'res.partner', method: 'search_read', body: { domain: [['name', 'ilike', 'TEST']], fields: ['name'], limit: 2 } } }],
+    check: (o) => assert.deepEqual(o, { data: [{ id: 1, name: 'TEST' }] }),
+  },
+  {
+    name: 'integrations odoo request: a 400 of the backend is an error in both',
+    args: ['integrations', 'odoo', 'request', 'res.users', 'write'],
+    v1: { [`POST ${A}/integrations/connections/odoo/request`]: { status: 400, body: { statusCode: 400, message: 'Modelo no permitido' } } },
+    v2: { 'POST /api/v2/integrations/odoo/request': { status: 400, body: { error: { code: 'BAD_REQUEST', message: 'Modelo no permitido' }, requestId: 'r' } } },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/connections/odoo/request`, body: { model: 'res.users', method: 'write' } }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/odoo/request', body: { model: 'res.users', method: 'write' } }],
+    code: 1,
+  },
+  {
     name: 'studies list --integration-provider --reference-id: arrays in the v1 filters, query in v2',
     args: ['studies', 'list', '--integration-provider', 'hubspot', '--reference-id', '123'],
     v1: { 'POST /solar/solar-study/findWithPaginationAndFilters': [META, 1] },
@@ -157,4 +193,28 @@ test('write and delete commands are gated by the permission tier', () => {
   assert.equal(classifyPath(['integrations', 'odoo', 'rules', 'set']), 'write');
   assert.equal(classifyPath(['automations', 'webhooks', 'run']), 'write');
   assert.equal(classifyPath(['integrations', 'links', 'delete']), 'delete');
+});
+
+test('request commands: the tier depends on what the call does', () => {
+  assert.equal(classifyPath(['integrations', 'hubspot', 'request']), 'read');
+  assert.equal(classifyPath(['integrations', 'odoo', 'request']), 'read');
+  assert.equal(hubspotTier('GET', '/crm/v3/objects/contacts'), 'read');
+  assert.equal(hubspotTier('POST', '/crm/v3/objects/deals/search'), 'read');
+  assert.equal(hubspotTier('POST', '/crm/v3/objects/deals'), 'write');
+  assert.equal(hubspotTier('DELETE', '/crm/v3/objects/deals/1'), 'delete');
+  assert.equal(odooTier('search_read'), 'read');
+  assert.equal(odooTier('write'), 'write');
+  assert.equal(odooTier('unlink'), 'delete');
+});
+
+test('in the read profile a write request fails before any request; a read one is allowed through', async () => {
+  const w = await runCli(['integrations', 'odoo', 'request', 'res.partner', 'create', '--body', '{"vals_list":[{"name":"x"}]}'], {
+    HOME: tempHome(),
+    SUNTROPY_COMMAND_PROFILE: 'read',
+  });
+  assert.equal(w.code, 1);
+  assert.match(w.stderr, /COMMAND_PROFILE_DENIED/);
+  const h = await runCli(['integrations', 'hubspot', 'request', '/settings/v3/users'], { HOME: tempHome() });
+  assert.equal(h.code, 1);
+  assert.match(h.stderr, /Only \/crm/);
 });

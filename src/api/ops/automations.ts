@@ -33,6 +33,32 @@ export interface LinkInput {
   externalLabel?: string;
 }
 
+export interface HubspotRequestInput {
+  method: string;
+  path: string;
+  query?: Record<string, string>;
+  body?: unknown;
+}
+
+export interface OdooRequestInput {
+  model: string;
+  method: string;
+  body?: Json;
+}
+
+const hubspotRequestBody = (i: HubspotRequestInput): Json => ({
+  method: i.method,
+  path: i.path,
+  ...(i.query && Object.keys(i.query).length ? { query: i.query } : {}),
+  ...(i.body !== undefined ? { body: i.body } : {}),
+});
+
+const odooRequestBody = (i: OdooRequestInput): Json => ({
+  model: i.model,
+  method: i.method,
+  ...(i.body !== undefined ? { body: i.body } : {}),
+});
+
 const runBody = (i: WebhookRunInput): Json =>
   i.studyId !== undefined ? { studyId: i.studyId } : { data: i.data };
 
@@ -130,6 +156,18 @@ export const INTEGRATIONS = {
   odooRuleUpdate: operation<Id & { active?: boolean; description?: string }, unknown>('integrations.odoo.rules.set', {
     v1: v1('patch', (i) => `/integrations/connections/odoo/webhooks/${i.id}`, { ...S, body: ({ id: _id, ...patch }) => patch }),
     v2: v2('patch', (i) => `/integrations/odoo/webhooks/${i.id}`, { body: ({ id: _id, ...patch }) => patch }),
+  }),
+
+  /** A call to HubSpot's API with the account's stored connection: `{ status, data }`. */
+  hubspotRequest: operation<HubspotRequestInput, unknown>('integrations.hubspot.request', {
+    v1: v1('post', '/integrations/connections/hubspot/request', { ...S, body: hubspotRequestBody, timeout: 60_000 }),
+    v2: v2('post', '/integrations/hubspot/request', { body: hubspotRequestBody, timeout: 60_000 }),
+  }),
+
+  /** A call to Odoo (`model.method`) with the account's stored connection: `{ data }`. */
+  odooRequest: operation<OdooRequestInput, unknown>('integrations.odoo.request', {
+    v1: v1('post', '/integrations/connections/odoo/request', { ...S, body: odooRequestBody, timeout: 60_000 }),
+    v2: v2('post', '/integrations/odoo/request', { body: odooRequestBody, timeout: 60_000 }),
   }),
 
   odooRuleDelete: operation<Id, Deleted>('integrations.odoo.rules.delete', {

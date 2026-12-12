@@ -283,13 +283,18 @@ suntropy integrations odoo get | fields --model crm.lead | rules list
 suntropy integrations odoo rules set <id> [--active on|off] [--description <text>]
 suntropy integrations odoo rules delete <id>
 
+# Call HubSpot / Odoo with the account's stored connection (diagnose and test flows; keep results small)
+suntropy integrations hubspot request /crm/v3/objects/contacts/<id> --query properties=email,firstname
+suntropy integrations odoo request res.partner search_read \
+  --body '{"domain":[["email","=","x@y.z"]],"fields":["name","email"],"limit":5}'
+
 # Studies that came from another system
 suntropy studies list --integration-provider hubspot --reference-id <contactId>
 ```
 
 - Webhook fields: `label`, `description`, `eventType`, `httpVerb`, `url`, `bodyFormat: "json"`, `bodyJson` (a JSON **string**), `enabled`, `webhookConfig`.
 - **Never put tokens or API keys in the headers.** To call HubSpot or Odoo set `"webhookConfig": { "useIntegrationConnection": "hubspot" | "odoo" }`: Suntropy adds the account's stored credentials. Connecting an account is done in the Suntropy app.
-- `hubspot flows`, `odoo rules set|delete` need an account admin.
+- `hubspot flows`, `odoo rules set|delete` and writes through `request` need an account admin. `hubspot request` only allows `/crm/…` and `/files/…` paths and prints `{ status, data }`; `odoo request` prints `{ data }`. In the `read` command profile only reads go through (GET, `POST …/search`, Odoo `search_read`, `read`, `search_count`…).
 
 ### Satvolt (`suntropy satvolt`)
 

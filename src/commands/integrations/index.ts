@@ -1,5 +1,7 @@
+import { readFileSync } from 'fs';
 import { Command } from 'commander';
 import { handleApiError } from '../../client.js';
+import { assertTierAllows, type CommandTier } from '../../access.js';
 import { invoke, type Operation } from '../../api/core.js';
 import { INTEGRATIONS } from '../../api/ops/automations.js';
 import { output, outputError } from '../../output.js';
@@ -12,6 +14,61 @@ export function onOff(value: string, flag: string): boolean {
   if (['off', 'false', 'no', '0'].includes(v)) return false;
   throw new Error(`Invalid ${flag} "${value}". Use on or off.`);
 }
+
+const HUBSPOT_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+/** Odoo methods that only read: allowed in the `read` command profile. */
+export const ODOO_READ_METHODS = new Set(['search_read', 'read', 'search', 'search_count', 'fields_get', 'name_search', 'read_group']);
+
+/** Optional JSON from `--body` or `--file` (not both). */
+function optionalJson(opts: { body?: string; file?: string }): unknown {
+  if (opts.body && opts.file) throw new Error("Give the body with --body '<json>' or --file <path>, not both.");
+  const text = opts.file ? readFileSync(opts.file, 'utf-8') : opts.body;
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(`The body is not valid JSON: ${(err as Error).message}`);
+  }
+}
+
+const collect = (v: string, prev: string[] = []) => [...prev, v];
+
+/** `--query k=v` (repeatable) and/or `--query-json '{…}'` as one object of strings. */
+function parseQuery(pairs: string[] | undefined, json: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (json) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(json);
+    } catch (err) {
+      throw new Error(`--query-json is not valid JSON: ${(err as Error).message}`);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('--query-json must be a JSON object.');
+    for (const [k, v] of Object.entries(parsed)) out[k] = String(v);
+  }
+  for (const p of pairs ?? []) {
+    const at = p.indexOf('=');
+    if (at <= 0) throw new Error(`Invalid --query "${p}". Use key=value.`);
+    out[p.slice(0, at)] = p.slice(at + 1);
+  }
+  return out;
+}
+
+/** What a HubSpot call needs from the command profile: GET and `POST …/search` only read. */
+export function hubspotTier(method: string, path: string): CommandTier {
+  if (method === 'GET' || (method === 'POST' && /\/search\/?$/.test(path.split('?')[0]))) return 'read';
+  return method === 'DELETE' ? 'delete' : 'write';
+}
+
+/** What an Odoo call needs from the command profile, by its method. */
+export function odooTier(method: string): CommandTier {
+  return ODOO_READ_METHODS.has(method) ? 'read' : method === 'unlink' ? 'delete' : 'write';
+}
+
+const REQUEST_NOTE =
+  'Uses the account\'s stored connection: credentials are never shown or needed. Meant to\n' +
+  'diagnose and test flows. Any user can read; writes need an account admin. Keep results\n' +
+  'small (limit, properties/fields).\n';
 
 const HUBSPOT_OBJECTS = ['contacts', 'companies', 'deals', 'products'];
 
@@ -122,6 +179,31 @@ export function registerIntegrationsCommands(program: Command): void {
     .requiredOption('--contact-to-study <on|off>', 'New contact in HubSpot → study in Suntropy')
     .action(action(hubspot, INTEGRATIONS.hubspotFlows, (opts) => ({ contactToStudy: onOff(opts.contactToStudy, '--contact-to-study') })));
 
+  hubspot
+    .command('request <path>')
+    .description(
+      'Call HubSpot\'s API (only /crm/… and /files/… paths). Prints { status, data } (HubSpot status and answer).\n' +
+      REQUEST_NOTE +
+      'Examples:\n' +
+      '  suntropy integrations hubspot request /crm/v3/objects/contacts/123 --query properties=email,firstname\n' +
+      '  suntropy integrations hubspot request /crm/v3/objects/deals/search --method POST \\\n' +
+      '    --body \'{"filterGroups":[{"filters":[{"propertyName":"dealstage","operator":"EQ","value":"closedwon"}]}],"limit":5}\'',
+    )
+    .option('--method <method>', `HTTP method: ${HUBSPOT_METHODS.join(' | ')}`, 'GET')
+    .option('--query <k=v>', 'Query parameter (repeatable)', collect)
+    .option('--query-json <json>', 'Query parameters as a JSON object')
+    .option('--body <json>', 'Request body as inline JSON')
+    .option('--file <path>', 'Request body from a JSON file')
+    .action(
+      action(hubspot, INTEGRATIONS.hubspotRequest, (path: string, opts) => {
+        const method = String(opts.method).toUpperCase();
+        if (!HUBSPOT_METHODS.includes(method)) throw new Error(`Invalid --method "${opts.method}". Use one of: ${HUBSPOT_METHODS.join(', ')}.`);
+        if (!/^\/(crm|files)\//.test(path)) throw new Error(`Only /crm/… and /files/… paths are allowed (got "${path}").`);
+        assertTierAllows(hubspotTier(method, path), `A ${method} to HubSpot`);
+        return { method, path, query: parseQuery(opts.query, opts.queryJson), body: optionalJson(opts) };
+      }),
+    );
+
   // --- odoo ---
   const odoo = integrations.command('odoo').description('The account\'s Odoo connection and its webhook rules.');
 
@@ -139,6 +221,30 @@ export function registerIntegrationsCommands(program: Command): void {
     )
     .requiredOption('--model <model>', 'Odoo model (e.g. crm.lead, res.partner, sale.order)')
     .action(action(odoo, INTEGRATIONS.odooFields, (opts) => ({ model: opts.model })));
+
+  odoo
+    .command('request <model> <method>')
+    .description(
+      'Call an Odoo model method (JSON-2 API). Prints { data } (Odoo answer). --body holds the named\n' +
+      'arguments (domain, fields, limit, ids, vals…).\n' +
+      REQUEST_NOTE +
+      'Examples:\n' +
+      '  suntropy integrations odoo request res.partner search_read \\\n' +
+      '    --body \'{"domain":[["email","=","x@y.z"]],"fields":["name","email"],"limit":5}\'\n' +
+      '  suntropy integrations odoo request crm.lead search_count --body \'{"domain":[["type","=","lead"]]}\'',
+    )
+    .option('--body <json>', 'Named arguments as inline JSON object')
+    .option('--file <path>', 'Named arguments from a JSON file')
+    .action(
+      action(odoo, INTEGRATIONS.odooRequest, (model: string, method: string, opts) => {
+        const body = optionalJson(opts);
+        if (body !== undefined && (!body || typeof body !== 'object' || Array.isArray(body))) {
+          throw new Error('The Odoo body must be a JSON object of named arguments.');
+        }
+        assertTierAllows(odooTier(method), `Odoo ${model}.${method}`);
+        return { model, method, body: body as Record<string, any> | undefined };
+      }),
+    );
 
   const rules = odoo.command('rules').description('Webhook rules set up inside Odoo that call Suntropy.');
 
