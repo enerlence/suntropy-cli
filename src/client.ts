@@ -58,7 +58,7 @@ function resolveAuth(opts: ClientOptions): { server: string; token: string; prof
   return { server, token, profile };
 }
 
-export type ServiceName = 'security' | 'solar' | 'templates' | 'profiles' | 'periods' | 'notifications' | 'satvolt' | 'payments';
+export type ServiceName = 'security' | 'solar' | 'templates' | 'profiles' | 'periods' | 'notifications' | 'satvolt' | 'payments' | 'automations';
 
 export const V1_AUTH_NOT_SUPPORTED_MESSAGE =
   'This command needs an API v2 key. Run `suntropy auth login --web` (or `suntropy auth set-key --key sun_…`); ' +

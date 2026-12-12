@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { loadConfig, saveConfig } from './config.js';
+import { CliError } from './client.js';
 
 /**
  * Command access profiles ("permission tiers").
@@ -110,6 +111,8 @@ const PATH_OVERRIDES: Record<string, CommandTier> = {
   // Llamada genérica a cualquier herramienta del MCP de Connect (incluidas las
   // que escriben, como set_alarm_watch): no puede quedar en el nivel de lectura.
   'connect call': 'write',
+  // `flows` switches the HubSpot → Suntropy flows on or off.
+  'integrations hubspot flows': 'write',
 };
 
 export function classifyPath(segs: string[]): CommandTier {
@@ -121,6 +124,22 @@ export function classifyPath(segs: string[]): CommandTier {
     if (WRITE_VERBS.has(seg)) tier = 'write';
   }
   return tier;
+}
+
+/**
+ * For commands whose effect depends on their arguments (a generic `request`
+ * that can read or write): the path is classified `read` so it stays in every
+ * tier, and the action calls this with what the actual call needs. Fails
+ * before any request when the active tier is lower.
+ */
+export function assertTierAllows(needed: CommandTier, what: string): void {
+  const { tier } = getActiveCommandProfile();
+  if (tierValue(needed) > tierValue(tier)) {
+    throw new CliError(
+      `${what} needs the "${needed}" command profile; the active one is "${tier}".`,
+      'COMMAND_PROFILE_DENIED',
+    );
+  }
 }
 
 // ─── Exemptions ───────────────────────────────────────────────────────────

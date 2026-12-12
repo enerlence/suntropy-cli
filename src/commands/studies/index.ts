@@ -160,6 +160,8 @@ export function registerStudiesCommands(program: Command): void {
     .option('--client-name <name>', 'Filter by client name')
     .option('--from <date>', 'Filter from date (YYYY-MM-DD)')
     .option('--to <date>', 'Filter to date (YYYY-MM-DD)')
+    .option('--integration-provider <id>', 'Only studies created by an integration (hubspot, odoo…)')
+    .option('--reference-id <id>', 'Only studies that came from this record of the other system')
     .action(async (opts) => {
       try {
         const global = getGlobalOpts(studies);
@@ -172,6 +174,8 @@ export function registerStudiesCommands(program: Command): void {
           clientName: opts.clientName,
           from: opts.from,
           to: opts.to,
+          integrationProvider: opts.integrationProvider,
+          referenceId: opts.referenceId,
         });
 
         const outOpts: OutputOptions = { ...global };

@@ -13,6 +13,8 @@ import { registerShareableCommands } from './commands/shareables/index.js';
 import { registerTemplatesCommands } from './commands/templates/index.js';
 import { registerGeocodeCommands } from './commands/geocode/index.js';
 import { registerNotificationsCommands } from './commands/notifications/index.js';
+import { registerAutomationsCommands } from './commands/automations/index.js';
+import { registerIntegrationsCommands } from './commands/integrations/index.js';
 import { registerSatvoltCommands } from './commands/satvolt/index.js';
 import { registerConnectCommands } from './commands/connect/index.js';
 import { registerMcpCommands } from './commands/mcp/index.js';
@@ -54,6 +56,8 @@ export function createProgram(): Command {
   registerTemplatesCommands(program);
   registerGeocodeCommands(program);
   registerNotificationsCommands(program);
+  registerAutomationsCommands(program);
+  registerIntegrationsCommands(program);
   registerSatvoltCommands(program);
   registerConnectCommands(program);
   registerMcpCommands(program);
