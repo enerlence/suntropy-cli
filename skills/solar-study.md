@@ -497,7 +497,7 @@ Reglas:
 - **Pregunta qué plantilla usar** si la cuenta tiene varias y el usuario no lo ha dicho; no elijas por él salvo que solo haya una.
 - `--quality 1|1.5|2|3` solo sube la resolución de mapas y fotos (el texto y las gráficas son vectoriales siempre). Usa 1 salvo que pidan imprimir en grande: más calidad tarda más.
 - **Máximo 5 PDF a la vez por cuenta.** Con `PDF_JOBS_LIMIT` (429), espera a que termine alguno; no reintentes en bucle. Genera los PDF de uno en uno salvo que te pidan un lote.
-- Si la espera se agota, la salida trae `state: "running"` y el `jobId`: el trabajo sigue. Con clave V2, `suntropy studies pdf-job <jobId> --output <fichero>` lo recoge; con sesión de usuario, repite `studies pdf` con `--timeout` mayor.
+- Si la espera se agota, la salida trae `state: "running"` y el `jobId`: el trabajo sigue. `suntropy studies pdf-job <jobId> --output <fichero>` lo recoge (con sesión de usuario, solo desde la máquina que lo creó). No repitas `studies pdf`: crearía otro trabajo. Si el entorno corta los comandos largos, usa un `--timeout` menor que ese corte.
 - `state: "failed"` sale con error `PDF_FAILED` y el motivo. No lo reintentes sin cambiar nada más de una vez.
 - Los trabajos caducan a los 30 minutos. `suntropy studies pdf-jobs` (clave V2) lista los vigentes.
 - Con clave V2 el PDF se genera en nombre del usuario que creó la clave (`KEY_OWNER_REQUIRED` si la clave no tiene usuario emisor).

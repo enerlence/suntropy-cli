@@ -205,14 +205,14 @@ suntropy ppa calculate --data <json|->            # full SolarStudy via flag/std
 - Response is the study with `economicResults.ppaAnalysis` populated — `simulationResults[].profitabilityResults` holds `irr` and `paybackYears`. PowerCurves are summarized unless `--raw`.
 - Backed by `POST /solar-study/calculate-ppa-on-study` (solar service).
 
-### Study PDF (`suntropy studies pdf`) — since 0.27.0
+### Study PDF (`suntropy studies pdf`) — since 0.27.1
 
 The PDF of a **saved** solar study rendered with a template of the account, as the app exports it. Server-side job (15–75 s); the command waits and downloads. Works with a user session and with an API v2 key.
 
 ```bash
 suntropy templates list --fields _id,templateName
 suntropy studies pdf <studyId> --template <templateId> [--quality 1|1.5|2|3] [--output file.pdf] [--timeout 300] [--no-wait]
-suntropy studies pdf-job <jobId> [--output file.pdf]   # API v2 key
+suntropy studies pdf-job <jobId> [--output file.pdf]   # pick up a job left running
 suntropy studies pdf-jobs                              # API v2 key
 ```
 
