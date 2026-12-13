@@ -113,6 +113,8 @@ const PATH_OVERRIDES: Record<string, CommandTier> = {
   'connect call': 'write',
   // `flows` switches the HubSpot → Suntropy flows on or off.
   'integrations hubspot flows': 'write',
+  // Gives a webhook the script that decides what it does.
+  'automations webhooks set-script': 'write',
 };
 
 export function classifyPath(segs: string[]): CommandTier {

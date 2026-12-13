@@ -162,4 +162,76 @@ export function registerAutomationsCommands(program: Command): void {
         outputError(handleApiError(err));
       }
     });
+
+  webhooks
+    .command('executions <id>')
+    .description(
+      'The latest runs of a webhook, newest first: status (ok, error, skipped), HTTP code,\n' +
+      'duration, what was called, the error and the answer (cut, secrets masked). For webhooks\n' +
+      'with a script, also its console lines, what it returned and each step.\n' +
+      'The way to find out why a flow failed.\n' +
+      'Examples:\n' +
+      '  suntropy automations webhooks executions 12 --status error --limit 5\n' +
+      '  suntropy automations webhooks execution 12 3456',
+    )
+    .option('--status <status>', 'ok | error | skipped')
+    .option('--limit <n>', 'How many (1-100, default 20)', (v) => parseInt(v, 10))
+    .action(async (id, opts) => {
+      try {
+        const global = getGlobalOpts(webhooks);
+        output(await invoke(AUTOMATIONS.executions, global, { id, limit: opts.limit, status: opts.status }), global);
+      } catch (err) {
+        outputError(handleApiError(err));
+      }
+    });
+
+  webhooks
+    .command('execution <id> <executionId>')
+    .description('One run of a webhook with everything recorded about it.\nExample:\n  suntropy automations webhooks execution 12 3456')
+    .action(async (id, executionId) => {
+      try {
+        const global = getGlobalOpts(webhooks);
+        output(await invoke(AUTOMATIONS.execution, global, { id, executionId }), global);
+      } catch (err) {
+        outputError(handleApiError(err));
+      }
+    });
+
+  webhooks
+    .command('set-script <id>')
+    .description(
+      'Give a webhook a JavaScript script (or take it away with --clear). The script runs in an\n' +
+      'isolated sandbox with NO network before the call:\n' +
+      '  module.exports = async (input) => { ... }   // input = { eventType, data, hasPdf, webhook, body }\n' +
+      '  (body = the webhook\'s bodyJson template with its ${…} and &{…} already filled in)\n' +
+      'and returns one of:\n' +
+      '  { skip: "reason" }        do nothing (recorded with the reason)\n' +
+      '  { body: {...} }           send this body to the webhook\'s URL\n' +
+      '  { steps: [...] }          Suntropy runs these steps with the stored connections:\n' +
+      '    { id, type: "hubspot", method, path, query?, body? }      (/crm/vN/... or /files/vN/...)\n' +
+      '    { id, type: "odoo", model, method, body }\n' +
+      '    { id, type: "study.create", study: {...}, simple?, stateId? }  (a solar study, billed as API use;\n' +
+      '        simple: true = the quick form, stateId = the study state it starts in)\n' +
+      '    { id, type: "hubspot.file", fileName, folderPath?, source: "event" }  (the event\'s PDF;\n' +
+      '        needs webhookConfig.includePdfBase64)\n' +
+      '    { type: "link", provider, entityType, entityId, externalModel, externalId }\n' +
+      '  A step reads an earlier one with "{{steps.<id>.<path>}}" (e.g. "{{steps.deal.id}}").\n' +
+      '  console.log lines are kept in the execution. Credentials never reach the script.\n' +
+      'Examples:\n' +
+      '  suntropy automations webhooks set-script 12 --file sync-deal.js\n' +
+      '  suntropy automations webhooks set-script 12 --clear',
+    )
+    .option('--file <path>', 'The .js file')
+    .option('--clear', 'Remove the script (back to the body template)')
+    .action(async (id, opts) => {
+      try {
+        const global = getGlobalOpts(webhooks);
+        if (!!opts.file === !!opts.clear) throw new Error('Give --file <path> or --clear.');
+        const script = opts.clear ? null : readFileSync(opts.file, 'utf-8');
+        if (script !== null && !script.trim()) throw new Error('The script file is empty.');
+        output(await invoke(AUTOMATIONS.update, global, { id, webhook: { webhookConfig: { script } } }), global);
+      } catch (err) {
+        outputError(handleApiError(err));
+      }
+    });
 }

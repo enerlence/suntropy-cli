@@ -18,6 +18,7 @@ const WEBHOOK = {
   webhookConfig: { useIntegrationConnection: 'hubspot' },
 };
 const SAVED = { idWebhook: 7, ...WEBHOOK };
+const RULE = { label: 'Qualified', objectType: 'contacts', trigger: 'propertyChange', propertyName: 'lifecyclestage', script: 'module.exports = async () => ({ skip: "x" })' };
 const META = [{ idSolarStudyMetadata: 1, solarStudyId: 'a'.repeat(24), clientName: 'Ana', integrationProvider: 'hubspot', referenceId: '123' }];
 
 const cases: Case[] = [
@@ -196,6 +197,55 @@ const cases: Case[] = [
     expectV2: [{ method: 'GET', path: '/api/v2/studies/solar', query: { integrationProvider: 'hubspot', referenceId: '123' } }],
     check: (o) => assert.equal(o.total, 1),
   },
+  {
+    name: 'automations webhooks executions --status --limit',
+    args: ['automations', 'webhooks', 'executions', '7', '--status', 'error', '--limit', '5'],
+    v1: { [`GET ${A}/webhook/7/executions`]: [{ id: 1, status: 'error' }] },
+    v2: { 'GET /api/v2/automations/webhooks/7/executions': env([{ id: 1, status: 'error' }]) },
+    expectV1: [{ method: 'GET', path: `${A}/webhook/7/executions`, query: { status: 'error', limit: '5' } }],
+    expectV2: [{ method: 'GET', path: '/api/v2/automations/webhooks/7/executions', query: { status: 'error', limit: '5' } }],
+  },
+  {
+    name: 'automations webhooks execution',
+    args: ['automations', 'webhooks', 'execution', '7', '99'],
+    v1: { [`GET ${A}/webhook/7/executions/99`]: { id: 99 } },
+    v2: { 'GET /api/v2/automations/webhooks/7/executions/99': env({ id: 99 }) },
+    expectV1: [{ method: 'GET', path: `${A}/webhook/7/executions/99` }],
+    expectV2: [{ method: 'GET', path: '/api/v2/automations/webhooks/7/executions/99' }],
+  },
+  {
+    name: 'integrations hubspot rules create --body',
+    args: ['integrations', 'hubspot', 'rules', 'create', '--body', JSON.stringify(RULE)],
+    v1: { [`POST ${A}/integrations/connections/hubspot/rules`]: { id: 3, ...RULE } },
+    v2: { 'POST /api/v2/integrations/hubspot/rules': env({ id: 3, ...RULE }) },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/connections/hubspot/rules`, body: RULE }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/hubspot/rules', body: RULE }],
+    check: (o) => assert.equal(o.id, 3),
+  },
+  {
+    name: 'integrations hubspot rules update',
+    args: ['integrations', 'hubspot', 'rules', 'update', '3', '--body', '{"enabled":true}'],
+    v1: { [`PATCH ${A}/integrations/connections/hubspot/rules/3`]: { id: 3 } },
+    v2: { 'PATCH /api/v2/integrations/hubspot/rules/3': env({ id: 3 }) },
+    expectV1: [{ method: 'PATCH', path: `${A}/integrations/connections/hubspot/rules/3`, body: { enabled: true } }],
+    expectV2: [{ method: 'PATCH', path: '/api/v2/integrations/hubspot/rules/3', body: { enabled: true } }],
+  },
+  {
+    name: 'integrations hubspot rules run',
+    args: ['integrations', 'hubspot', 'rules', 'run', '3', '--object-id', '555'],
+    v1: { [`POST ${A}/integrations/connections/hubspot/rules/3/run`]: { status: 'ok' } },
+    v2: { 'POST /api/v2/integrations/hubspot/rules/3/run': env({ status: 'ok' }) },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/connections/hubspot/rules/3/run`, body: { objectId: '555' } }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/hubspot/rules/3/run', body: { objectId: '555' } }],
+  },
+  {
+    name: 'integrations hubspot rules executions',
+    args: ['integrations', 'hubspot', 'rules', 'executions', '3'],
+    v1: { [`GET ${A}/integrations/connections/hubspot/rules/3/executions`]: [] },
+    v2: { 'GET /api/v2/integrations/hubspot/rules/3/executions': env([]) },
+    expectV1: [{ method: 'GET', path: `${A}/integrations/connections/hubspot/rules/3/executions` }],
+    expectV2: [{ method: 'GET', path: '/api/v2/integrations/hubspot/rules/3/executions' }],
+  },
 ];
 
 for (const c of cases) test(c.name, () => parity(c).then(() => undefined));
@@ -218,6 +268,11 @@ test('write and delete commands are gated by the permission tier', () => {
   assert.equal(classifyPath(['integrations', 'odoo', 'rules', 'set']), 'write');
   assert.equal(classifyPath(['automations', 'webhooks', 'run']), 'write');
   assert.equal(classifyPath(['integrations', 'links', 'delete']), 'delete');
+  assert.equal(classifyPath(['automations', 'webhooks', 'executions']), 'read');
+  assert.equal(classifyPath(['automations', 'webhooks', 'set-script']), 'write');
+  assert.equal(classifyPath(['integrations', 'hubspot', 'rules', 'list']), 'read');
+  assert.equal(classifyPath(['integrations', 'hubspot', 'rules', 'run']), 'write');
+  assert.equal(classifyPath(['integrations', 'hubspot', 'rules', 'delete']), 'delete');
 });
 
 test('request commands: the tier depends on what the call does', () => {

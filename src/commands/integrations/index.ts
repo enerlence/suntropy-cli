@@ -5,7 +5,7 @@ import { assertTierAllows, type CommandTier } from '../../access.js';
 import { invoke, type Operation } from '../../api/core.js';
 import { INTEGRATIONS } from '../../api/ops/automations.js';
 import { output, outputError } from '../../output.js';
-import { getGlobalOpts } from '../automations/index.js';
+import { getGlobalOpts, readJsonObject } from '../automations/index.js';
 
 const ENTITY_TYPE_HELP =
   'Type of the Suntropy record: solar-study, battery-study, heatpump-study, ve-charger-study, solar-panel, solar-inverter, battery, solar-kit, heatpump or ve-charger';
@@ -209,6 +209,89 @@ export function registerIntegrationsCommands(program: Command): void {
         return { method, path, query: parseQuery(opts.query, opts.queryJson), body: optionalJson(opts) };
       }),
     );
+
+  // --- hubspot rules (HubSpot → Suntropy with a script) ---
+  const hsRules = hubspot
+    .command('rules')
+    .description(
+      'HubSpot → Suntropy rules with a script. When a contact or deal is created, or\n' +
+      'lifecyclestage / hs_lead_status (contacts) or dealstage (deals) changes (optionally to one\n' +
+      'value), Suntropy reads the record and runs the rule\'s script in an isolated sandbox with\n' +
+      'NO network:\n' +
+      '  module.exports = async (input) => { ... }   // input = { trigger, record, rule }\n' +
+      'It returns { skip: "reason" } or { steps: [...] } (hubspot, odoo, study.create, link; see\n' +
+      '`suntropy automations webhooks set-script --help`). Test with `rules run` before enabling.',
+    );
+
+  const ruleBody = (opts: { file?: string; body?: string; scriptFile?: string }, required: boolean) => {
+    let rule: Record<string, any> = {};
+    if (opts.file || opts.body) rule = readJsonObject(opts, 'rule');
+    else if (required) throw new Error('Give the rule with --file <path> or --body \'<json>\'.');
+    if (opts.scriptFile) rule.script = readFileSync(opts.scriptFile, 'utf-8');
+    if (!Object.keys(rule).length) throw new Error('Nothing to change: give --file, --body or --script-file.');
+    return rule;
+  };
+
+  hsRules
+    .command('list')
+    .description('The account\'s HubSpot rules.\nExample:\n  suntropy integrations hubspot rules list --fields id,label,enabled,trigger,propertyName')
+    .action(action(hsRules, INTEGRATIONS.hubspotRulesList, () => undefined));
+
+  hsRules
+    .command('get <id>')
+    .description('One rule with its script.\nExample:\n  suntropy integrations hubspot rules get 3')
+    .action(action(hsRules, INTEGRATIONS.hubspotRuleGet, (id: string) => ({ id })));
+
+  hsRules
+    .command('create')
+    .description(
+      'Create a rule (disabled unless "enabled": true). Fields: label, enabled, objectType\n' +
+      '(contacts | deals), trigger (creation | propertyChange), propertyName (lifecyclestage,\n' +
+      'hs_lead_status, dealstage), propertyValue (internal value, optional), properties (to read),\n' +
+      'associations (contacts, deals, companies), script. Needs an account admin.\n' +
+      'Example:\n' +
+      '  suntropy integrations hubspot rules create --script-file qualified.js --body \\\n' +
+      '    \'{"label":"Qualified contact -> deal + study","objectType":"contacts","trigger":"propertyChange",\n' +
+      '      "propertyName":"lifecyclestage","propertyValue":"476972010","properties":["firstname","lastname","zip"]}\'',
+    )
+    .option('--file <path>', 'JSON file with the rule')
+    .option('--body <json>', 'The rule as inline JSON')
+    .option('--script-file <path>', 'The .js file with the script (overrides "script")')
+    .action(action(hsRules, INTEGRATIONS.hubspotRuleCreate, (opts) => ({ rule: ruleBody(opts, true) })));
+
+  hsRules
+    .command('update <id>')
+    .description(
+      'Change the fields given of a rule.\nExamples:\n' +
+      '  suntropy integrations hubspot rules update 3 --body \'{"enabled":true}\'\n' +
+      '  suntropy integrations hubspot rules update 3 --script-file qualified.js',
+    )
+    .option('--file <path>', 'JSON file with the fields')
+    .option('--body <json>', 'The fields as inline JSON')
+    .option('--script-file <path>', 'A new script from a .js file')
+    .action(action(hsRules, INTEGRATIONS.hubspotRuleUpdate, (id: string, opts) => ({ id, rule: ruleBody(opts, false) })));
+
+  hsRules
+    .command('delete <id>')
+    .description('Delete a rule (what it already did stays).\nExample:\n  suntropy integrations hubspot rules delete 3')
+    .action(action(hsRules, INTEGRATIONS.hubspotRuleDelete, (id: string) => ({ id })));
+
+  hsRules
+    .command('run <id>')
+    .description(
+      'Run a rule now over one HubSpot record, as if its event had arrived (even if disabled).\n' +
+      'Its steps REALLY run. Returns the execution: script logs, result and each step.\n' +
+      'Example:\n  suntropy integrations hubspot rules run 3 --object-id 123456',
+    )
+    .requiredOption('--object-id <id>', 'The HubSpot record id (contact or deal)')
+    .action(action(hsRules, INTEGRATIONS.hubspotRuleRun, (id: string, opts) => ({ id, objectId: String(opts.objectId) })));
+
+  hsRules
+    .command('executions <id>')
+    .description('The latest runs of a rule (logs, result, steps).\nExample:\n  suntropy integrations hubspot rules executions 3 --status error')
+    .option('--status <status>', 'ok | error | skipped')
+    .option('--limit <n>', 'How many (1-100, default 20)', (v) => parseInt(v, 10))
+    .action(action(hsRules, INTEGRATIONS.hubspotRuleExecutions, (id: string, opts) => ({ id, limit: opts.limit, status: opts.status })));
 
   // --- odoo ---
   const odoo = integrations.command('odoo').description('The account\'s Odoo connection and its webhook rules.');
