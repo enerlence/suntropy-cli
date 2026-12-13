@@ -148,6 +148,7 @@ const SERVICE_PATHS: Record<string, string> = {
   notifications: '/notifications',
   satvolt: '/satvolt',
   payments: '/payments',
+  automations: '/automations',
 };
 
 const LOCAL_PORTS: Record<string, number> = {
@@ -159,6 +160,7 @@ const LOCAL_PORTS: Record<string, number> = {
   notifications: 8093,
   satvolt: 8099,
   payments: 8098,
+  automations: 8105,
 };
 
 export function getServiceUrl(baseServer: string, service: keyof typeof SERVICE_PATHS): string {

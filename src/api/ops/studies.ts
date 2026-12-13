@@ -12,6 +12,10 @@ export interface StudiesListInput {
   /** YYYY-MM-DD, inclusive, on creationTimestamp. */
   from?: string;
   to?: string;
+  /** Origin of the study: integration that created it (hubspot, odoo…). */
+  integrationProvider?: string;
+  /** Origin of the study: id of the record it came from in that system. */
+  referenceId?: string;
 }
 
 const FIND = '/solar-study/findWithPaginationAndFilters';
@@ -27,6 +31,8 @@ export const STUDIES = {
     v1: custom(async (ctx, i) => {
       const filters: Json = { closed: false, won: false };
       if (i.clientName) filters.clientName = i.clientName;
+      if (i.integrationProvider) filters.integrationProvider = [i.integrationProvider];
+      if (i.referenceId) filters.referenceId = [i.referenceId];
       if (i.state) {
         const states = await send(ctx, 'get', '/solar-study/states');
         const wanted = i.state.toLowerCase();
@@ -52,7 +58,16 @@ export const STUDIES = {
         ctx,
         'get',
         '/studies/solar',
-        { closed: false, won: false, clientName: i.clientName, state: i.state, from: i.from, to: i.to },
+        {
+          closed: false,
+          won: false,
+          clientName: i.clientName,
+          state: i.state,
+          from: i.from,
+          to: i.to,
+          integrationProvider: i.integrationProvider,
+          referenceId: i.referenceId,
+        },
         i.limit,
         i.offset,
       ),
