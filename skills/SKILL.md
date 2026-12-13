@@ -276,7 +276,7 @@ suntropy notifications send --to-user <userUID> --as-alexandria --mention \
 - `--severity info|warning|urgent` (default `info`); `--title <text>`; `--link <url>` (email CTA); `--from-user <userUID>` (overrides the sender).
 - Backed by `POST /notifications` (notifications service). The recipient's client must have notifications enabled and the type not disabled in its config.
 
-### Automations and integrations (`suntropy automations`, `suntropy integrations`)
+### Automations and integrations (`suntropy automations`, `suntropy integrations`) — since 0.27.0
 
 Build webhooks and HubSpot/Odoo flows. Read the catalog first: events, `${placeholders}` per event and `&{FORMULAS}`.
 
