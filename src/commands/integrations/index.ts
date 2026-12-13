@@ -7,6 +7,12 @@ import { INTEGRATIONS } from '../../api/ops/automations.js';
 import { output, outputError } from '../../output.js';
 import { getGlobalOpts } from '../automations/index.js';
 
+const ENTITY_TYPE_HELP =
+  'Type of the Suntropy record: solar-study, battery-study, heatpump-study, ve-charger-study, solar-panel, solar-inverter, battery, solar-kit, heatpump or ve-charger';
+
+/** The API only knows kebab-case types; `solarStudy`, as the rest of the CLI writes it, is accepted too. */
+const entityTypeArg = (value: string) => value.trim().replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+
 /** `on`/`off` (also true/false, yes/no, 1/0) as a boolean. */
 export function onOff(value: string, flag: string): boolean {
   const v = String(value).trim().toLowerCase();
@@ -107,9 +113,9 @@ export function registerIntegrationsCommands(program: Command): void {
     .description(
       'Links of a batch of Suntropy records.\n' +
       'Example:\n' +
-      '  suntropy integrations links list --entity-type solarStudy --ids 6650f1c2a9b3e4d5f6a7b8c9,6650f1c2a9b3e4d5f6a7b8ca',
+      '  suntropy integrations links list --entity-type solar-study --ids 6650f1c2a9b3e4d5f6a7b8c9,6650f1c2a9b3e4d5f6a7b8ca',
     )
-    .requiredOption('--entity-type <type>', 'Type of the Suntropy records (e.g. solarStudy)')
+    .requiredOption('--entity-type <type>', ENTITY_TYPE_HELP, entityTypeArg)
     .requiredOption('--ids <a,b>', 'Comma-separated ids of the Suntropy records')
     .action(action(links, INTEGRATIONS.linksList, (opts) => ({ entityType: opts.entityType, entityIds: opts.ids })));
 
@@ -118,11 +124,11 @@ export function registerIntegrationsCommands(program: Command): void {
     .description(
       'Record that a Suntropy record is a record of another platform (idempotent).\n' +
       'Example:\n' +
-      '  suntropy integrations links set --provider hubspot --entity-type solarStudy \\\n' +
+      '  suntropy integrations links set --provider hubspot --entity-type solar-study \\\n' +
       '    --entity-id 6650f1c2a9b3e4d5f6a7b8c9 --external-model deals --external-id 1234567 --external-label "Deal Ana"',
     )
     .requiredOption('--provider <id>', 'Platform: hubspot | odoo')
-    .requiredOption('--entity-type <type>', 'Type of the Suntropy record (e.g. solarStudy)')
+    .requiredOption('--entity-type <type>', ENTITY_TYPE_HELP, entityTypeArg)
     .requiredOption('--entity-id <id>', 'Id of the Suntropy record')
     .requiredOption('--external-model <model>', 'Object/model in the platform (deals, crm.lead…)')
     .requiredOption('--external-id <id>', 'Id of the record in the platform')

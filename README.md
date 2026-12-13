@@ -507,8 +507,8 @@ suntropy automations webhooks update <id> --file webhook.json
 suntropy automations webhooks run <id> --study <studyId>         # or --data '<json>' (really calls the URL)
 
 suntropy integrations overview
-suntropy integrations links list --entity-type solarStudy --ids <a,b>
-suntropy integrations links set --provider hubspot --entity-type solarStudy --entity-id <id> \
+suntropy integrations links list --entity-type solar-study --ids <a,b>
+suntropy integrations links set --provider hubspot --entity-type solar-study --entity-id <id> \
   --external-model deals --external-id <id> [--external-label <text>]
 suntropy integrations links delete <id>
 suntropy integrations hubspot get | properties --object contacts|companies|deals|products
