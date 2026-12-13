@@ -205,18 +205,19 @@ suntropy ppa calculate --data <json|->            # full SolarStudy via flag/std
 - Response is the study with `economicResults.ppaAnalysis` populated — `simulationResults[].profitabilityResults` holds `irr` and `paybackYears`. PowerCurves are summarized unless `--raw`.
 - Backed by `POST /solar-study/calculate-ppa-on-study` (solar service).
 
-### Study PDF (`suntropy studies pdf`) — since 0.27.1
+### Study PDF (`suntropy studies pdf`) — since 0.27.1, `--template` optional since 0.28.0
 
 The PDF of a **saved** solar study rendered with a template of the account, as the app exports it. Server-side job (15–75 s); the command waits and downloads. Works with a user session and with an API v2 key.
 
 ```bash
 suntropy templates list --fields _id,templateName
-suntropy studies pdf <studyId> --template <templateId> [--quality 1|1.5|2|3] [--output file.pdf] [--timeout 300] [--no-wait]
+suntropy studies pdf <studyId> [--template <templateId>] [--quality 1|1.5|2|3] [--output file.pdf] [--timeout 300] [--no-wait]
 suntropy studies pdf-job <jobId> [--output file.pdf]   # pick up a job left running
 suntropy studies pdf-jobs                              # API v2 key
 ```
 
 - Output: `jobId`, `state` (`ready`, `failed`, or still `queued|running|saving` if the wait ran out), `documentId`, `file`, `bytes`, `seconds`.
+- Without `--template` the server uses the one the app would open the study with: the user's default, the account conditions, the account default, or the first one (an API v2 key has no user default). The output adds `templateId`, `templateName` and `templateSelection` (`user`, `conditional`, `account`, `first`). Do not look for a default template in the SolarForm config: that one is for the public form.
 - 5 unfinished jobs per account at most (`PDF_JOBS_LIMIT`). Jobs expire after 30 minutes.
 - Full headless flow (build the study, save it, then the PDF): see [the solar study workflow](solar-study.md#pdf-del-estudio-headless-sin-abrir-la-app).
 

@@ -433,6 +433,7 @@ Generate the PDF of a saved solar study with a template of the account (the docu
 
 ```bash
 suntropy templates list --fields _id,templateName
+suntropy studies pdf <studyId> --output estudio.pdf                # the template the app would open
 suntropy studies pdf <studyId> --template <templateId> --output estudio.pdf
 suntropy studies pdf <studyId> --template <templateId> --quality 2 --timeout 600
 suntropy studies pdf <studyId> --template <templateId> --no-wait   # returns the jobId
