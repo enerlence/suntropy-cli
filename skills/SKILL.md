@@ -305,6 +305,14 @@ suntropy integrations hubspot request /crm/v3/objects/contacts/<id> --query prop
 suntropy integrations odoo request res.partner search_read \
   --body '{"domain":[["email","=","x@y.z"]],"fields":["name","email"],"limit":5}'
 
+# Scripts and execution history (since 0.29.0)
+suntropy automations webhooks set-script <id> --file script.js      # --clear removes it
+suntropy automations webhooks executions <id> [--status error]      # why a run failed: error, console, steps
+suntropy automations webhooks execution <id> <executionId>
+suntropy integrations hubspot rules list | get <id> | delete <id>
+suntropy integrations hubspot rules create --file rule.json [--script-file script.js]
+suntropy integrations hubspot rules run <id> --object-id <hubspotId> | executions <id>
+
 # Studies that came from another system
 suntropy studies list --integration-provider hubspot --reference-id <contactId>
 ```
@@ -312,6 +320,8 @@ suntropy studies list --integration-provider hubspot --reference-id <contactId>
 - Webhook fields: `label`, `description`, `eventType`, `httpVerb`, `url`, `bodyFormat: "json"`, `bodyJson` (a JSON **string**), `enabled`, `webhookConfig`.
 - **Never put tokens or API keys in the headers.** To call HubSpot or Odoo set `"webhookConfig": { "useIntegrationConnection": "hubspot" | "odoo" }`: Suntropy adds the account's stored credentials. Connecting an account is done in the Suntropy app.
 - `hubspot flows`, switching `odoo flows` (creates/removes the rule in Odoo; each study created is billed API usage), `odoo rules set|delete` and writes through `request` need an account admin. `hubspot request` only allows `/crm/…` and `/files/…` paths and prints `{ status, result }`; `odoo request` prints `{ result }`. In the `read` command profile only reads go through (GET, `POST …/search`, Odoo `search_read`, `read`, `search_count`…).
+
+- **Scripts** (0.29.0): a webhook or HubSpot rule can carry JavaScript (`module.exports = async (input) => …`) run in a no-network sandbox. It never calls APIs itself: it returns `{ skip }`, `{ body }` or `{ steps: [...] }` (`hubspot`, `odoo`, `study.create`, `hubspot.file`, `link`; up to 20, later steps can use `{{steps.<id>.<path>}}`) and Suntropy runs them with the stored connections. Webhook input: `{ eventType, data, hasPdf, webhook, body }` (`body` = `bodyJson` already filled). Rule input: `{ trigger, record, rule }`. Check `executions` after any change.
 
 ### Satvolt (`suntropy satvolt`)
 
