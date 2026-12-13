@@ -494,7 +494,7 @@ Flujo completo sin editor: pasos 0-11 de esta guía (`init` → tarifa → consu
 Reglas:
 
 - **El estudio tiene que estar guardado y calculado.** El PDF se pinta con lo que hay en el backend: si faltan `results` o `economicResults`, las páginas de resultados salen vacías. Ejecuta `studies validate` y `studies save` antes. Tras cualquier cambio, vuelve a guardar y genera otro PDF.
-- **Pregunta qué plantilla usar** si la cuenta tiene varias y el usuario no lo ha dicho; no elijas por él salvo que solo haya una.
+- **Si el usuario no nombra una plantilla, no pongas `--template`** y dile cuál ha salido. Pásala solo cuando la pida por su nombre; no la deduzcas de la configuración del SolarForm, que es la del formulario público.
 - `--quality 1|1.5|2|3` solo sube la resolución de mapas y fotos (el texto y las gráficas son vectoriales siempre). Usa 1 salvo que pidan imprimir en grande: más calidad tarda más.
 - **Máximo 5 PDF a la vez por cuenta.** Con `PDF_JOBS_LIMIT` (429), espera a que termine alguno; no reintentes en bucle. Genera los PDF de uno en uno salvo que te pidan un lote.
 - Sin `--template` sale con la plantilla que abriría la app (por defecto del usuario, condicional, por defecto de la cuenta o la primera); la salida la indica en `templateName` y `templateSelection`.
