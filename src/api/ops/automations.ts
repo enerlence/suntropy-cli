@@ -59,6 +59,17 @@ const odooRequestBody = (i: OdooRequestInput): Json => ({
   ...(i.body !== undefined ? { body: i.body } : {}),
 });
 
+export interface ExecutionsQuery {
+  id: string | number;
+  limit?: number;
+  status?: string;
+}
+
+const executionsQuery = (i: ExecutionsQuery) => ({
+  ...(i.limit !== undefined ? { limit: String(i.limit) } : {}),
+  ...(i.status ? { status: i.status } : {}),
+});
+
 const runBody = (i: WebhookRunInput): Json =>
   i.studyId !== undefined ? { studyId: i.studyId } : { data: i.data };
 
@@ -98,6 +109,17 @@ export const AUTOMATIONS = {
   run: operation<WebhookRunInput, unknown>('automations.webhooks.run', {
     v1: v1('post', (i) => `/webhook/${i.id}/run`, { ...S, body: runBody, timeout: 120_000 }),
     v2: v2('post', (i) => `/automations/webhooks/${i.id}/run`, { body: runBody, timeout: 120_000 }),
+  }),
+
+  /** The latest runs of a webhook: code, answer, script logs and steps. */
+  executions: operation<ExecutionsQuery, unknown>('automations.webhooks.executions', {
+    v1: v1('get', (i) => `/webhook/${i.id}/executions`, { ...S, query: executionsQuery }),
+    v2: v2('get', (i) => `/automations/webhooks/${i.id}/executions`, { query: executionsQuery }),
+  }),
+
+  execution: operation<Id & { executionId: string | number }, unknown>('automations.webhooks.execution', {
+    v1: v1('get', (i) => `/webhook/${i.id}/executions/${i.executionId}`, S),
+    v2: v2('get', (i) => `/automations/webhooks/${i.id}/executions/${i.executionId}`),
   }),
 };
 
@@ -179,6 +201,42 @@ export const INTEGRATIONS = {
   odooRequest: operation<OdooRequestInput, unknown>('integrations.odoo.request', {
     v1: v1('post', '/integrations/connections/odoo/request', { ...S, body: odooRequestBody, timeout: 60_000 }),
     v2: v2('post', '/integrations/odoo/request', { body: odooRequestBody, timeout: 60_000 }),
+  }),
+
+  hubspotRulesList: operation<void, unknown>('integrations.hubspot.rules.list', {
+    v1: v1('get', '/integrations/connections/hubspot/rules', S),
+    v2: v2('get', '/integrations/hubspot/rules'),
+  }),
+
+  hubspotRuleGet: operation<Id, unknown>('integrations.hubspot.rules.get', {
+    v1: v1('get', (i) => `/integrations/connections/hubspot/rules/${i.id}`, S),
+    v2: v2('get', (i) => `/integrations/hubspot/rules/${i.id}`),
+  }),
+
+  hubspotRuleCreate: operation<{ rule: Json }, unknown>('integrations.hubspot.rules.create', {
+    v1: v1('post', '/integrations/connections/hubspot/rules', { ...S, body: (i) => i.rule }),
+    v2: v2('post', '/integrations/hubspot/rules', { body: (i) => i.rule }),
+  }),
+
+  hubspotRuleUpdate: operation<Id & { rule: Json }, unknown>('integrations.hubspot.rules.update', {
+    v1: v1('patch', (i) => `/integrations/connections/hubspot/rules/${i.id}`, { ...S, body: (i) => i.rule }),
+    v2: v2('patch', (i) => `/integrations/hubspot/rules/${i.id}`, { body: (i) => i.rule }),
+  }),
+
+  hubspotRuleDelete: operation<Id, Deleted>('integrations.hubspot.rules.delete', {
+    v1: v1('delete', (i) => `/integrations/connections/hubspot/rules/${i.id}`, { ...S, out: deleted }),
+    v2: v2('delete', (i) => `/integrations/hubspot/rules/${i.id}`, { out: deleted }),
+  }),
+
+  /** Runs a rule now over one HubSpot record (its steps really run). */
+  hubspotRuleRun: operation<Id & { objectId: string }, unknown>('integrations.hubspot.rules.run', {
+    v1: v1('post', (i) => `/integrations/connections/hubspot/rules/${i.id}/run`, { ...S, body: (i) => ({ objectId: i.objectId }), timeout: 120_000 }),
+    v2: v2('post', (i) => `/integrations/hubspot/rules/${i.id}/run`, { body: (i) => ({ objectId: i.objectId }), timeout: 120_000 }),
+  }),
+
+  hubspotRuleExecutions: operation<ExecutionsQuery, unknown>('integrations.hubspot.rules.executions', {
+    v1: v1('get', (i) => `/integrations/connections/hubspot/rules/${i.id}/executions`, { ...S, query: executionsQuery }),
+    v2: v2('get', (i) => `/integrations/hubspot/rules/${i.id}/executions`, { query: executionsQuery }),
   }),
 
   odooRuleDelete: operation<Id, Deleted>('integrations.odoo.rules.delete', {
