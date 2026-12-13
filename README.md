@@ -436,9 +436,13 @@ suntropy templates list --fields _id,templateName
 suntropy studies pdf <studyId> --template <templateId> --output estudio.pdf
 suntropy studies pdf <studyId> --template <templateId> --quality 2 --timeout 600
 suntropy studies pdf <studyId> --template <templateId> --no-wait   # returns the jobId
-suntropy studies pdf-job <jobId> --output estudio.pdf              # API v2 key
+suntropy studies pdf-job <jobId> --output estudio.pdf              # pick up a job left running
 suntropy studies pdf-jobs                                          # API v2 key
 ```
+
+With an API v2 key the command waits in a single request, so a PDF costs two requests (create and download); waiting longer than 300 s adds one every 30 s. With a user session nothing is billed, and `pdf-job` only reads jobs created from the same machine.
+
+If something may cut the command (a sandbox with a limit per command), use a shorter `--timeout` and pick the job up with `pdf-job`.
 
 An account can have 5 unfinished PDF jobs at most (`PDF_JOBS_LIMIT`). Jobs and their files expire after 30 minutes.
 
