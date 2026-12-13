@@ -484,7 +484,7 @@ Con el estudio **guardado** (`studies save` → tienes su `_id`), genera el mism
 suntropy templates list --fields _id,templateName --format json
 
 # 2. Generar y descargar (espera hasta 300 s; lo normal son 15-75 s)
-suntropy studies pdf <studyId> --template <templateId> --output $STUDY_DIR/estudio.pdf --format json
+suntropy studies pdf <studyId> --output $STUDY_DIR/estudio.pdf --format json   # o --template <templateId>
 ```
 
 Salida: `{"jobId":"…","state":"ready","documentId":48213,"memoryMib":512,"seconds":41.2,"file":"/…/estudio.pdf","bytes":1834211}`. El PDF queda en `file` y además guardado como documento de la cuenta (`documentId`).
@@ -494,9 +494,10 @@ Flujo completo sin editor: pasos 0-11 de esta guía (`init` → tarifa → consu
 Reglas:
 
 - **El estudio tiene que estar guardado y calculado.** El PDF se pinta con lo que hay en el backend: si faltan `results` o `economicResults`, las páginas de resultados salen vacías. Ejecuta `studies validate` y `studies save` antes. Tras cualquier cambio, vuelve a guardar y genera otro PDF.
-- **Pregunta qué plantilla usar** si la cuenta tiene varias y el usuario no lo ha dicho; no elijas por él salvo que solo haya una.
+- **Si el usuario no nombra una plantilla, no pongas `--template`** y dile cuál ha salido. Pásala solo cuando la pida por su nombre; no la deduzcas de la configuración del SolarForm, que es la del formulario público.
 - `--quality 1|1.5|2|3` solo sube la resolución de mapas y fotos (el texto y las gráficas son vectoriales siempre). Usa 1 salvo que pidan imprimir en grande: más calidad tarda más.
 - **Máximo 5 PDF a la vez por cuenta.** Con `PDF_JOBS_LIMIT` (429), espera a que termine alguno; no reintentes en bucle. Genera los PDF de uno en uno salvo que te pidan un lote.
+- Sin `--template` sale con la plantilla que abriría la app (por defecto del usuario, condicional, por defecto de la cuenta o la primera); la salida la indica en `templateName` y `templateSelection`.
 - Si la espera se agota, la salida trae `state: "running"` y el `jobId`: el trabajo sigue. `suntropy studies pdf-job <jobId> --output <fichero>` lo recoge (con sesión de usuario, solo desde la máquina que lo creó). No repitas `studies pdf`: crearía otro trabajo. Si el entorno corta los comandos largos, usa un `--timeout` menor que ese corte.
 - `state: "failed"` sale con error `PDF_FAILED` y el motivo. No lo reintentes sin cambiar nada más de una vez.
 - Los trabajos caducan a los 30 minutos. `suntropy studies pdf-jobs` (clave V2) lista los vigentes.

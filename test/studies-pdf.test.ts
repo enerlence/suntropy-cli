@@ -66,6 +66,23 @@ test('studies pdf: an API key (v2, billed per request) waits in one request and 
   assert.equal(written.length, 1);
 });
 
+test('studies pdf: without a template the server chooses and the output says which and why', async () => {
+  const chosen = { templateId: TEMPLATE, templateName: 'Mine', templateSelection: 'user' };
+  for (const api of ['v1', 'v2'] as const) {
+    const { http, calls } = stub(api, ['ready']);
+    const post = http.post;
+    http.post = async (...args: any[]) => {
+      const { data } = await post(...args);
+      return { data: api === 'v2' ? { data: { ...data.data, ...chosen } } : { ...data, ...chosen } };
+    };
+    const run = await runPdfJob(api, http, { studyId: STUDY }, clocked().deps);
+    assert.deepEqual(calls[0].body, { studyId: STUDY });
+    assert.equal(run.state, 'ready');
+    assert.equal(run.templateName, 'Mine');
+    assert.equal(run.templateSelection, 'user');
+  }
+});
+
 test('studies pdf: v2 waits beyond 300 s by polling every 30 s', async () => {
   const { http, calls } = stub('v2', ['running', 'running', 'ready']);
   const { deps } = clocked();

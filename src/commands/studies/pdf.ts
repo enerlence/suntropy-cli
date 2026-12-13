@@ -33,6 +33,10 @@ export interface PdfJob {
   memoryMib?: number;
   expiresAt?: string;
   error?: string;
+  /** Only when the server chose the template. */
+  templateId?: string;
+  templateName?: string;
+  templateSelection?: 'user' | 'conditional' | 'account' | 'first';
 }
 
 export interface PdfRun extends PdfJob {
@@ -107,7 +111,7 @@ async function createAndWait(http: AxiosInstance, body: object, seconds: number)
 export async function runPdfJob(
   api: 'v1' | 'v2',
   http: AxiosInstance,
-  input: { studyId: string; templateId: string; quality?: number; wait?: boolean; timeout?: number; output?: string },
+  input: { studyId: string; templateId?: string; quality?: number; wait?: boolean; timeout?: number; output?: string },
   deps: { sleep?: (ms: number) => Promise<void>; now?: () => number; write?: (path: string, data: Buffer) => void; tokens?: { save: typeof saveJobToken; drop: typeof dropJobToken } } = {},
 ): Promise<PdfRun> {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -115,7 +119,7 @@ export async function runPdfJob(
   const write = deps.write ?? writeFileSync;
   const tokens = deps.tokens ?? { save: saveJobToken, drop: dropJobToken };
   const started = now();
-  const body = { studyId: input.studyId, templateId: input.templateId, ...(input.quality ? { quality: input.quality } : {}) };
+  const body = { studyId: input.studyId, ...(input.templateId ? { templateId: input.templateId } : {}), ...(input.quality ? { quality: input.quality } : {}) };
   const timeout = input.timeout ?? 300;
   let first: PdfJob & { accessToken?: string };
   if (api === 'v2' && input.wait !== false) {
@@ -133,6 +137,9 @@ export async function runPdfJob(
     ...(job.memoryMib ? { memoryMib: job.memoryMib } : {}),
     ...(job.expiresAt ? { expiresAt: job.expiresAt } : {}),
     ...(job.error ? { error: job.error } : {}),
+    ...(first.templateSelection
+      ? { templateId: first.templateId, templateName: first.templateName, templateSelection: first.templateSelection }
+      : {}),
   });
   let job: PdfJob = first;
   if (input.wait !== false) {
@@ -178,12 +185,14 @@ export function registerStudyPdfCommands(studies: Command): void {
     .description(
       'Generate the PDF of a SAVED solar study with a template of the account (the same document the app exports) and save it to a file. ' +
         'The server renders it in the background, normally in 15–75 s; this command waits and downloads. ' +
-        'Get the template id from `suntropy templates list --type solarStudy`. ' +
+        'Without --template the server uses the one the app would open the study with: the default of the user, the account conditions, the default of the account, or the first one ' +
+        '(an API v2 key has no user default). The output then says which in `templateName` and why in `templateSelection` (user, conditional, account, first). ' +
+        'List them with `suntropy templates list --type solarStudy`. ' +
         'An account can have 5 unfinished PDF jobs at most (error PDF_JOBS_LIMIT: wait for one to finish). ' +
         'If the wait runs out the job keeps going: the output has `state` and `jobId`, and `suntropy studies pdf-job <jobId> --output <file>` picks it up; do that instead of creating another one. ' +
         'Example: suntropy studies pdf 64f0c0ffee0000000000abcd --template 6601a0b7c2d3e4f5a6b7c8d9 --output estudio.pdf',
     )
-    .requiredOption('--template <templateId>', 'Template _id (suntropy templates list --type solarStudy)')
+    .option('--template <templateId>', 'Template _id (suntropy templates list --type solarStudy). Default: the one the app would open')
     .option('--quality <n>', 'Resolution of maps and photos: 1, 1.5, 2 or 3 (text is vector at any quality)', qualityArg)
     .option('--output <file>', 'Where to save the PDF (default: study-<studyId>.pdf)')
     .option('--timeout <seconds>', 'How long to wait for the PDF', timeoutArg, 300)
