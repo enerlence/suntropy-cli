@@ -202,14 +202,16 @@ export function registerAutomationsCommands(program: Command): void {
     .description(
       'Give a webhook a JavaScript script (or take it away with --clear). The script runs in an\n' +
       'isolated sandbox with NO network before the call:\n' +
-      '  module.exports = async (input) => { ... }   // input = { eventType, data, hasPdf, webhook }\n' +
+      '  module.exports = async (input) => { ... }   // input = { eventType, data, hasPdf, webhook, body }\n' +
+      '  (body = the webhook\'s bodyJson template with its ${…} and &{…} already filled in)\n' +
       'and returns one of:\n' +
       '  { skip: "reason" }        do nothing (recorded with the reason)\n' +
       '  { body: {...} }           send this body to the webhook\'s URL\n' +
       '  { steps: [...] }          Suntropy runs these steps with the stored connections:\n' +
       '    { id, type: "hubspot", method, path, query?, body? }      (/crm/vN/... or /files/vN/...)\n' +
       '    { id, type: "odoo", model, method, body }\n' +
-      '    { id, type: "study.create", study: {...} }               (a solar study, billed as API use)\n' +
+      '    { id, type: "study.create", study: {...}, simple?, stateId? }  (a solar study, billed as API use;\n' +
+      '        simple: true = the quick form, stateId = the study state it starts in)\n' +
       '    { id, type: "hubspot.file", fileName, folderPath?, source: "event" }  (the event\'s PDF;\n' +
       '        needs webhookConfig.includePdfBase64)\n' +
       '    { type: "link", provider, entityType, entityId, externalModel, externalId }\n' +
