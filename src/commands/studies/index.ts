@@ -148,7 +148,7 @@ function filterStudy(study: Record<string, unknown>, expand?: string): Record<st
 
 export function registerStudiesCommands(program: Command): void {
   const studies = program.command('studies').description(
-    'Explore and manage solar studies. Progressive exploration: list → metadata → get → get --expand → curves'
+    'Explore and manage solar studies. Progressive exploration: list → metadata → get → get --expand → curves. `studies pdf <studyId>` generates the PDF of a saved study (its proposal)'
   );
 
   // --- list ---
