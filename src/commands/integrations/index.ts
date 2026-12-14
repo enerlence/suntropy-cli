@@ -110,7 +110,7 @@ export function registerIntegrationsCommands(program: Command): void {
       'Inbound rules, the same for every platform (HubSpot, Odoo…): when a record is created\n' +
       'or changes there, Suntropy reads it and runs the rule\'s script (or a preset). Fields:\n' +
       '  provider       hubspot | odoo\n' +
-      '  objectType     HubSpot: contacts | deals. Odoo: any model (product.template, crm.lead…)\n' +
+      '  objectType     HubSpot: contacts | deals. Odoo: any model (product.product, crm.lead…)\n' +
       '  trigger        created | updated | createdOrUpdated\n' +
       '  watchFields    fields whose change fires it (updated / createdOrUpdated)\n' +
       '  value          optional: only when the one watched field changes to this value\n' +
@@ -118,8 +118,10 @@ export function registerIntegrationsCommands(program: Command): void {
       '  readFields     fields of the record to read; related: HubSpot associations\n' +
       '  script | preset  preset "study-from-record": a new contact or lead opens a study\n' +
       'What each platform can listen to: `suntropy integrations rules capabilities --provider odoo`.\n' +
-      'In Odoo, Suntropy creates the automation rule in the account\'s Odoo; what Suntropy itself\n' +
-      'writes never fires a rule. The script runs in an isolated sandbox with NO network:\n' +
+      'In Odoo, Suntropy creates the automation rule in the account\'s Odoo; what rules and\n' +
+      'webhooks write there does not fire rules again. Odoo only notifies stored fields: watch\n' +
+      'a product cost (standard_price) on product.product, its name on product.template.\n' +
+      'The script runs in an isolated sandbox with NO network:\n' +
       '  module.exports = async ({ trigger, record, links, rule }) => { ... }\n' +
       '`links` are the Suntropy records already linked to the record (update, do not duplicate).\n' +
       'It returns { skip: "reason" } or { steps: [...] }: request (provider + call), study.create,\n' +
@@ -160,8 +162,8 @@ export function registerIntegrationsCommands(program: Command): void {
       'Create a rule (disabled unless "enabled": true). Needs an account admin.\n' +
       'Example (Odoo products → inventory panels):\n' +
       '  suntropy integrations rules create --script-file producto-a-inventario.js --body \\\n' +
-      '    \'{"provider":"odoo","label":"Paneles de Odoo","objectType":"product.template",\n' +
-      '      "trigger":"createdOrUpdated","watchFields":["name","default_code","standard_price"],\n' +
+      '    \'{"provider":"odoo","label":"Paneles de Odoo","objectType":"product.product",\n' +
+      '      "trigger":"createdOrUpdated","watchFields":["default_code","standard_price"],\n' +
       '      "filter":[["categ_id.name","ilike","Paneles"]],"readFields":["name","default_code","standard_price"]}\'',
     )
     .option('--file <path>', 'JSON file with the rule')
