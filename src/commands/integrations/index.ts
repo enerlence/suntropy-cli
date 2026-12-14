@@ -127,7 +127,9 @@ export function registerIntegrationsCommands(program: Command): void {
       'It returns { skip: "reason" } or { steps: [...] }: request (provider + call), study.create,\n' +
       'inventory (action create | update | upsert, kind panels | inverters | batteries | kits |\n' +
       'chargers | charger-kits | custom-assets), file (the event PDF to HubSpot or an Odoo record)\n' +
-      'and link. Test with `rules run` before enabling.',
+      'and link. A panel, inverter or battery is not created without its required data\n' +
+      '(manufacturer, power, dimensions…): `catalog: { model, brand }` in the step takes it from\n' +
+      'the datasheet in Suntropy\'s catalogue. Test with `rules run` before enabling.',
     );
 
   const ruleInput = (opts: { file?: string; body?: string; scriptFile?: string }, required: boolean) => {
@@ -164,7 +166,7 @@ export function registerIntegrationsCommands(program: Command): void {
       '  suntropy integrations rules create --script-file producto-a-inventario.js --body \\\n' +
       '    \'{"provider":"odoo","label":"Paneles de Odoo","objectType":"product.product",\n' +
       '      "trigger":"createdOrUpdated","watchFields":["default_code","standard_price"],\n' +
-      '      "filter":[["categ_id.name","ilike","Paneles"]],"readFields":["name","default_code","standard_price"]}\'',
+      '      "filter":[["categ_id.name","ilike","Paneles"]],"readFields":["name","default_code","standard_price","product_properties"]}\'',
     )
     .option('--file <path>', 'JSON file with the rule')
     .option('--body <json>', 'The rule as inline JSON')
