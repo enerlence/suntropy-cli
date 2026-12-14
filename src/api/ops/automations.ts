@@ -70,6 +70,11 @@ const executionsQuery = (i: ExecutionsQuery) => ({
   ...(i.status ? { status: i.status } : {}),
 });
 
+export interface ProviderQuery {
+  provider?: string;
+}
+const providerQuery = (i: ProviderQuery) => (i?.provider ? { provider: i.provider } : {});
+
 const runBody = (i: WebhookRunInput): Json =>
   i.studyId !== undefined ? { studyId: i.studyId } : { data: i.data };
 
@@ -201,6 +206,48 @@ export const INTEGRATIONS = {
   odooRequest: operation<OdooRequestInput, unknown>('integrations.odoo.request', {
     v1: v1('post', '/integrations/connections/odoo/request', { ...S, body: odooRequestBody, timeout: 60_000 }),
     v2: v2('post', '/integrations/odoo/request', { body: odooRequestBody, timeout: 60_000 }),
+  }),
+
+  /** Inbound rules of every platform (HubSpot, Odoo…), one shape for all. */
+  rulesList: operation<ProviderQuery, unknown>('integrations.rules.list', {
+    v1: v1('get', '/integrations/rules', { ...S, query: providerQuery }),
+    v2: v2('get', '/integrations/rules', { query: providerQuery }),
+  }),
+
+  rulesCapabilities: operation<ProviderQuery, unknown>('integrations.rules.capabilities', {
+    v1: v1('get', '/integrations/rules/capabilities', { ...S, query: providerQuery }),
+    v2: v2('get', '/integrations/rules/capabilities', { query: providerQuery }),
+  }),
+
+  ruleGet: operation<Id, unknown>('integrations.rules.get', {
+    v1: v1('get', (i) => `/integrations/rules/${i.id}`, S),
+    v2: v2('get', (i) => `/integrations/rules/${i.id}`),
+  }),
+
+  ruleCreate: operation<{ rule: Json }, unknown>('integrations.rules.create', {
+    v1: v1('post', '/integrations/rules', { ...S, body: (i) => i.rule, timeout: 60_000 }),
+    v2: v2('post', '/integrations/rules', { body: (i) => i.rule, timeout: 60_000 }),
+  }),
+
+  ruleUpdate: operation<Id & { rule: Json }, unknown>('integrations.rules.update', {
+    v1: v1('patch', (i) => `/integrations/rules/${i.id}`, { ...S, body: (i) => i.rule, timeout: 60_000 }),
+    v2: v2('patch', (i) => `/integrations/rules/${i.id}`, { body: (i) => i.rule, timeout: 60_000 }),
+  }),
+
+  ruleDelete: operation<Id, Deleted>('integrations.rules.delete', {
+    v1: v1('delete', (i) => `/integrations/rules/${i.id}`, { ...S, out: deleted }),
+    v2: v2('delete', (i) => `/integrations/rules/${i.id}`, { out: deleted }),
+  }),
+
+  /** Runs a rule now over one record of its platform (its steps really run). */
+  ruleRun: operation<Id & { objectId: string }, unknown>('integrations.rules.run', {
+    v1: v1('post', (i) => `/integrations/rules/${i.id}/run`, { ...S, body: (i) => ({ objectId: i.objectId }), timeout: 120_000 }),
+    v2: v2('post', (i) => `/integrations/rules/${i.id}/run`, { body: (i) => ({ objectId: i.objectId }), timeout: 120_000 }),
+  }),
+
+  ruleExecutions: operation<ExecutionsQuery, unknown>('integrations.rules.executions', {
+    v1: v1('get', (i) => `/integrations/rules/${i.id}/executions`, { ...S, query: executionsQuery }),
+    v2: v2('get', (i) => `/integrations/rules/${i.id}/executions`, { query: executionsQuery }),
   }),
 
   hubspotRulesList: operation<void, unknown>('integrations.hubspot.rules.list', {
