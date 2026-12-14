@@ -280,6 +280,47 @@ describe('connect: lecturas por MCP', () => {
     assert.deepEqual(await run('set', 'p9', 'p2'), ['p9', 'p2']);
   });
 
+  it('reports forwards partial changes, empty lists and explicit activation via the monitoring MCP', async () => {
+    writeConfig(LOGGED_IN);
+    const run = (args: string[], stdin?: string) => cli(['connect', 'reports', ...args], { stdin });
+    const patch = { excluded: [], minimum: null, contacts: { 'a:b:c': ['user@example.org'] } };
+    const file = join(home, 'report.json');
+    writeFileSync(file, JSON.stringify(patch));
+    const stale = await run(['update', 'id', '--file', file, '--revision', '1']);
+    assert.equal(stale.err.code, 'REVISION_CONFLICT');
+    const r = await run(['update', 'id', '--file', file, '--revision', '2', '--confirm-active']);
+    assert.deepEqual(r.json, {
+      tool: 'update_report_schedule',
+      args: { id: 'id', revision: 2, changes: patch, confirmActive: true },
+    });
+    assert.deepEqual((await run(['create', '--file', '-'], '{"name":"Monthly"}')).json, {
+      tool: 'create_report_schedule',
+      args: { changes: { name: 'Monthly' } },
+    });
+    assert.equal((await run(['preview', 'id'])).json.tool, 'preview_report_schedule');
+    assert.equal((await run(['get', 'id'])).json.tool, 'get_report_schedule');
+    assert.equal((await run(['list'])).json.tool, 'list_report_schedules');
+    assert.equal((await run(['contacts'])).json.tool, 'list_report_contacts');
+    assert.deepEqual((await run(['set-contacts', '--file', '-'], '{"a:b:c":["user@example.org"],"a:b:d":[]}')).json, {
+      tool: 'set_report_contacts',
+      args: { contacts: { 'a:b:c': ['user@example.org'], 'a:b:d': [] } },
+    });
+    assert.notEqual((await run(['activate', 'id', '--revision', '3'])).code, 0);
+    for (const active of [true, false]) {
+      const result = await run([
+        active ? 'activate' : 'pause',
+        'id',
+        '--revision',
+        '3',
+        ...(active ? ['--confirm'] : []),
+      ]);
+      assert.deepEqual(result.json, {
+        tool: 'set_report_schedule_active',
+        args: { id: 'id', revision: 3, active },
+      });
+    }
+  });
+
   it('alarms watch set con --provider de una marca', async () => {
     writeConfig(LOGGED_IN);
     const r = await cli(['connect', 'alarms', 'watch', 'set', '--enabled', 'false', '--provider', 'huawei']);
@@ -486,7 +527,7 @@ describe('perfiles de acceso', () => {
     assert.equal((await cli(['connect', 'summary'], { env })).code, 0);
     assert.equal((await cli(['connect', 'login'], { env })).code, 0);
     assert.equal((await cli(['connect', 'alarms', 'watch', 'get'], { env })).code, 0);
-    for (const args of [['connect', 'add', 'huawei'], ['connect', 'alarms', 'watch', 'set', '--enabled', 'true'], ['connect', 'call', 'x']]) {
+    for (const args of [['connect', 'add', 'huawei'], ['connect', 'alarms', 'watch', 'set', '--enabled', 'true'], ['connect', 'call', 'x'], ['connect','reports','activate','id','--revision','1','--confirm'], ['connect','reports','update','id'], ['connect','reports','set-contacts']]) {
       const r = await cli(args, { env });
       assert.notEqual(r.code, 0, args.join(' '));
       assert.match(r.stderr, /unknown command/, args.join(' '));

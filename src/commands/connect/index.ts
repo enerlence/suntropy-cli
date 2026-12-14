@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Command, Option } from 'commander';
 import { loadConfig } from '../../config.js';
 import { output, type OutputOptions } from '../../output.js';
@@ -141,6 +142,90 @@ export function registerConnectCommands(program: Command): void {
         fail(err);
       }
     };
+
+  const reports = connect
+    .command('reports')
+    .description('Informes periódicos de producción y consumo de plantas');
+  const changes = (file: string): Record<string, unknown> => {
+    if (file === '-' && process.stdin.isTTY)
+      throw new Error('Canaliza un objeto JSON a stdin o indica el archivo.');
+    const raw = readFileSync(file === '-' ? 0 : file, 'utf8');
+    let value;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      throw new Error('El archivo de configuración debe ser JSON válido.');
+    }
+    if (!value || Array.isArray(value) || typeof value !== 'object' || !Object.keys(value).length)
+      throw new Error('Se necesita un objeto JSON con los campos que cambian.');
+    return value;
+  };
+  const version = (v: string) => {
+    if (!/^[1-9][0-9]*$/.test(v) || !Number.isSafeInteger(Number(v))) throw new Error('Revisión no válida.');
+    return Number(v);
+  };
+  const fileHelp = 'Campos de configuración en un archivo JSON, o - para leer de stdin';
+  const revHelp = 'Revisión actual obtenida con reports get';
+  reports
+    .command('list')
+    .description('Listar programaciones sin direcciones de correo')
+    .action(toolAction('list_report_schedules', () => ({})));
+  reports
+    .command('get <id>')
+    .description('Consultar configuración y revisión')
+    .action(toolAction('get_report_schedule', (id: string) => ({ id })));
+  reports
+    .command('contacts')
+    .description('Consultar el correo de cada planta, común a todos los informes')
+    .action(toolAction('list_report_contacts', () => ({})));
+  reports
+    .command('set-contacts')
+    .description('Cambiar el correo de las plantas en todos los informes, también en los activos')
+    .requiredOption('--file <path>', 'JSON con la lista de correos por ID de planta, o - para leer de stdin')
+    .action(toolAction('set_report_contacts', (o) => ({ contacts: changes(o.file) })));
+  reports
+    .command('create')
+    .description('Crear un borrador inactivo')
+    .requiredOption('--file <path>', fileHelp)
+    .action(toolAction('create_report_schedule', (o) => ({ changes: changes(o.file) })));
+  reports
+    .command('preview <id>')
+    .description('Evaluar reglas, periodo y coste sin guardar ni enviar')
+    .option('--file <path>', fileHelp)
+    .action(
+      toolAction('preview_report_schedule', (id: string, o) => ({
+        id,
+        changes: o.file ? changes(o.file) : undefined,
+      })),
+    );
+  reports
+    .command('update <id>')
+    .description('Modificar campos de una programación')
+    .requiredOption('--file <path>', fileHelp)
+    .requiredOption('--revision <n>', revHelp)
+    .option('--confirm-active', 'Confirmar cambios en una programación activa')
+    .action(
+      toolAction('update_report_schedule', (id: string, o) => ({
+        id,
+        revision: version(o.revision),
+        changes: changes(o.file),
+        confirmActive: o.confirmActive,
+      })),
+    );
+  for (const active of [true, false]) {
+    const command = reports
+      .command(active ? 'activate <id>' : 'pause <id>')
+      .requiredOption('--revision <n>', revHelp)
+      .description(active ? 'Activar envíos a 0,05 € por planta y periodo' : 'Pausar envíos futuros');
+    if (active) command.requiredOption('--confirm', 'Confirmar los destinatarios y el coste de los envíos');
+    command.action(
+      toolAction('set_report_schedule_active', (id: string, o) => ({
+        id,
+        revision: version(o.revision),
+        active,
+      })),
+    );
+  }
 
   // ─── login ────────────────────────────────────────────────────────────
   connect

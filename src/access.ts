@@ -111,6 +111,8 @@ const PATH_OVERRIDES: Record<string, CommandTier> = {
   // Llamada genérica a cualquier herramienta del MCP de Connect (incluidas las
   // que escriben, como set_alarm_watch): no puede quedar en el nivel de lectura.
   'connect call': 'write',
+  'connect reports activate': 'write',
+  'connect reports set-contacts': 'write',
   // `flows` switches the HubSpot → Suntropy flows on or off.
   'integrations hubspot flows': 'write',
   // Gives a webhook the script that decides what it does.

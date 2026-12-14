@@ -144,6 +144,12 @@ export async function startMockGateway(): Promise<MockGateway> {
       if (name === 'nope') {
         return send(res, 200, { jsonrpc: '2.0', id: body.id, error: { code: -32602, message: 'Herramienta desconocida: nope. Consulta tools/list.' } });
       }
+      if (name === 'update_report_schedule' && args.revision === 1) {
+        return send(res, 200, { jsonrpc: '2.0', id: body.id, result: {
+          content: [{ type: 'text', text: 'Read the latest revision.' }],
+          structuredContent: { code: 'REVISION_CONFLICT' }, isError: true,
+        } });
+      }
       if (name === 'failing') {
         return send(res, 200, { jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: 'quota exceeded' }], isError: true } });
       }

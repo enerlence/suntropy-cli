@@ -21,7 +21,7 @@ export function registerTemplatesCommands(program: Command): void {
     .description(
       'List templates returning only _id and templateName (GET /api/templates).\n' +
       'Defaults to the solar study templates (--type solarStudy).\n\n' +
-      'Types: solarStudy (default) | colectiveSolarStudy | veChargerStudy.\n' +
+      'Types: solarStudy (default) | colectiveSolarStudy | veChargerStudy | connectReport (plant reports).\n' +
       'Use --type generic for the generic (untyped) templates.\n\n' +
       'Examples:\n' +
       '  suntropy templates list\n' +
@@ -30,7 +30,7 @@ export function registerTemplatesCommands(program: Command): void {
     )
     .option(
       '--type <identifier>',
-      'solarStudy (default) | colectiveSolarStudy | veChargerStudy | generic',
+      'solarStudy (default) | colectiveSolarStudy | veChargerStudy | connectReport | generic',
       'solarStudy',
     )
     .action(async (opts) => {
