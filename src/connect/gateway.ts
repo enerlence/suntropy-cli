@@ -360,7 +360,7 @@ export async function callTool(
   if (result?.isError) {
     throw new ConnectError(
       text || `La herramienta ${name} ha fallado.`,
-      'tool_error',
+      typeof result.structuredContent?.code === 'string' ? result.structuredContent.code : 'tool_error',
       undefined,
       { tool: name },
     );

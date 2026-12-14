@@ -73,7 +73,7 @@ This skill includes detailed guides for the main workflows:
 - [[satvolt-france]] — Campaigns in France: SIRET/NAF from the official registry and real site consumption instead of the Spanish steps.
 - [[curve-forecast]] — **Forecast any curve** (production, consumption…) with TimesFM 3.0: next days/hours with a p10-p90 band, or a backtest that compares the last days with what was expected and flags possible anomalies (a plant producing less than it should). Works straight from `suntropy connect energy`.
 - [[battery-study]] — **Battery (storage) studies**: real hourly consumption from Datadis or from a monitored plant (Suntropy Connect) into the study (`consumption datadis curve`, `consumption plant-curves`, with `--fill synthetic` to rebuild the hours a brand cannot give from the real daily totals, `battery-studies set-curves`), simulation of a battery with every management strategy, and the optimizer that picks the capacity and the battery (inventory or catalogue). Same engine as the app. **If there is a solar study, the battery goes inside it** (`studies batteries set`, see [[solar-study]]), never in a separate battery study.
-- [[connect-monitoring]] — **Suntropy Connect from the CLI**: sign the user up or in without a password (6-digit code by email, or link), read plants, energy, devices and inverter alarms of every connected brand, switch alarm watching on, connect manufacturer accounts (one-time link by default, so the agent never sees credentials) and add the Connect MCP to Claude Code, Codex, Cursor, Claude or ChatGPT (`suntropy mcp add`).
+- [[connect-monitoring]] — **Suntropy Connect from the CLI**: sign the user up or in without a password (6-digit code by email, or link), read plants, energy, devices and inverter alarms of every connected brand, switch alarm watching on, configure and preview recurring plant reports, activate or pause delivery, connect manufacturer accounts (one-time link by default, so the agent never sees credentials) and add the Connect MCP to Claude Code, Codex, Cursor, Claude or ChatGPT (`suntropy mcp add`).
 
 ## Global Options
 
@@ -383,6 +383,15 @@ suntropy connect forecast <plantId> [--mode backtest|forecast] [--horizon <n>] [
 suntropy connect analysis <plantId> [--refresh] [--estimate-cause] [--no-curve]   # since 0.21.0: analysis with predictions — production health 0-100, findings, consumption (balance, yearly change, weekly split, daily-curve shape, ESTIMATED cause)
 suntropy connect pins [add|remove|set <ids…>]            # plants pinned at the top of Monitoring (10 max)
 suntropy connect devices <plantId> | device-realtime <ids…> | device-history <id> --from --to
+suntropy connect reports list
+suntropy connect reports get <id>
+suntropy connect reports contacts
+suntropy connect reports set-contacts --file <contacts.json>
+suntropy connect reports create --file <draft.json>
+suntropy connect reports preview <id> [--file <changes.json>]
+suntropy connect reports update <id> --revision <n> --file <changes.json> [--confirm-active]
+suntropy connect reports activate <id> --revision <n> --confirm
+suntropy connect reports pause <id> --revision <n>
 suntropy connect alarms [--min-severity major] [--unread-only] [--plant <id>]
 suntropy connect alarms watch get | set --enabled true|false [--provider all]
 suntropy connect add <brand> [--label] [--wait]   # one-time link; --field k=v… for direct

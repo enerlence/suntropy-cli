@@ -7,6 +7,7 @@ Las consultas de `suntropy connect` van directamente a Connect. Las plantas y lo
 ## Cuándo usar esta skill
 
 - El usuario quiere saber cómo van sus plantas, por qué una no produce, qué alarmas tiene o cuánto ha generado.
+- Quiere programar informes de producción y consumo, ajustar destinatarios, cambiar exclusiones por marca o salud, o pausar los envíos.
 - Quiere vigilar alarmas de inversores o recibir avisos.
 - Quiere conectar su cuenta de un fabricante a Suntropy.
 - Quiere usar Suntropy Connect desde Claude Code, Codex, Cursor, Claude o ChatGPT (`suntropy mcp add`).
@@ -212,6 +213,49 @@ suntropy mcp add --client chatgpt       # pasos (modo desarrollador, plan de pag
 ```
 
 `--print` devuelve el comando o la configuración sin tocar nada; `--brand huawei` añade el MCP de una sola marca. El cliente pide el login de Suntropy la primera vez que lo usa.
+
+## 6. Informes periódicos de producción y consumo
+
+Se gestionan en **Configuración → Suntropy Connect → Informes periódicos**. Se necesita un administrador o superadministrador de la cuenta y una versión con `suntropy connect reports --help`. Utiliza la sesión de Connect.
+
+```bash
+suntropy connect reports list
+suntropy connect plants --query "Cubierta"
+echo '{"name":"Producción mensual","frequency":"month","day":3}' | suntropy connect reports create --file -
+suntropy connect reports get "$ID"
+suntropy connect reports preview "$ID" --file cambios.json
+suntropy connect reports update "$ID" --revision "$REV" --file cambios.json
+suntropy connect reports preview "$ID"
+```
+
+Usa el `id` devuelto como `ID` y la última `revision` como `REV`. El archivo contiene únicamente los campos a modificar, sin envoltorio `changes`. También se admite `--file -` por entrada estándar. Ejemplo de `cambios.json` con datos ficticios que debes sustituir por los de la cuenta.
+
+```json
+{
+  "templateId":"0123456789abcdef01234567",
+  "all":false,
+  "included":["huawei:cuenta:NE=123"],
+  "minimum":70,
+  "subject":"Informe de {{planta}}",
+  "body":"Adjuntamos el informe de {{periodo}}."
+}
+```
+
+- `templateId` identifica una plantilla **guardada** de tipo `connectReport`. Usa su ID real, distinto del ID de la programación.
+- `frequency` admite `week`, `month`, `quarter` o `year`. `day` va de 1 a 7 de lunes a domingo para semanas y de 1 a 28 para el resto. `time` usa HH:mm y `zone` un huso IANA. Por defecto se envía el día 3 de cada mes a las 09:00 de `Europe/Madrid` y cubre el periodo anterior cerrado.
+- `all:true` incluye también futuras plantas. Con `all:false` usa `included`. Las listas `excluded` (plantas) y `brands` (marcas excluidas, campo `provider`) prevalecen. Cada lista enviada sustituye a la anterior.
+- `minimum` es un entero de 0 a 100 inclusive. Si se exige una nota y falta, ha caducado o está por debajo del umbral, se omite la planta sin cargo. `null` desactiva el filtro.
+- El correo de cada planta se guarda una vez y vale para todos los informes. Consúltalo con `suntropy connect reports contacts` y cámbialo con `suntropy connect reports set-contacts --file correos.json`, que asocia el ID completo de cada planta con su lista de correos, por ejemplo `{"huawei:cuenta:NE=123":["cliente@example.org"]}`. Cada lista sustituye a la anterior, `[]` la vacía y las demás plantas no cambian. Se aplica al momento, también a los informes activos: confirma antes las direcciones con el usuario.
+- `contacts` dentro de una programación es solo para excepciones: destinatarios distintos en ese informe. `[]` deja de enviar esa planta en ese informe y `null` vuelve al correo de la planta. `copy` admite una copia interna y `replyTo` una dirección de respuesta. Una planta sin destinatario principal se omite.
+- `smtp:false` utiliza las notificaciones de Suntropy y `true` utiliza el SMTP ya configurado en la cuenta. Nunca pidas contraseñas. El correo usa `subject`, `body`, `company`, `accent` en formato `#RRGGBB` y `footer`. El mensaje y el asunto admiten `{{planta}}`, `{{marca}}`, `{{desde}}`, `{{hasta}}` y `{{periodo}}`.
+- `language` (`es`, `en`, `fr`, `it`, `pt`, `pt-BR`, `cat` o `de`) fija el idioma de las fechas del correo. Indícalo siempre y escribe `subject` y `body` en ese idioma, que debe ser el del destinatario. El PDF sale en el idioma de su plantilla, así que elige una en el mismo idioma.
+
+Los borradores se crean pausados. La vista previa muestra el periodo, elegibilidad, motivos y `estimatedCents` sin guardar ni enviar. Confirma con el usuario plantas, calendario, destinatarios y coste antes de activar o editar una programación activa. El primer envío aceptado cuesta **0,05 € por planta y periodo** aunque haya varias direcciones. Protege las direcciones devueltas por `get`.
+
+- Para activar tras la confirmación usa `suntropy connect reports activate "$ID" --revision "$REV" --confirm`.
+- Para editar una programación ya activa añade `--confirm-active` a `update` tras revisar la simulación.
+- Para pausar usa `suntropy connect reports pause "$ID" --revision "$REV"`.
+- Actualiza `REV` con cada respuesta. Ante un conflicto, vuelve a leer y compara los cambios. Si `enabled` es falso, la entrega está deshabilitada.
 
 ## Referencia rápida
 
