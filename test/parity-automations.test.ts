@@ -19,6 +19,7 @@ const WEBHOOK = {
 };
 const SAVED = { idWebhook: 7, ...WEBHOOK };
 const RULE = { label: 'Qualified', objectType: 'contacts', trigger: 'propertyChange', propertyName: 'lifecyclestage', script: 'module.exports = async () => ({ skip: "x" })' };
+const ODOO_RULE = { provider: 'odoo', label: 'Paneles', objectType: 'product.template', trigger: 'createdOrUpdated', watchFields: ['standard_price'], script: 'module.exports = async () => ({ skip: "x" })' };
 const META = [{ idSolarStudyMetadata: 1, solarStudyId: 'a'.repeat(24), clientName: 'Ana', integrationProvider: 'hubspot', referenceId: '123' }];
 
 const cases: Case[] = [
@@ -221,6 +222,30 @@ const cases: Case[] = [
     expectV1: [{ method: 'POST', path: `${A}/integrations/connections/hubspot/rules`, body: RULE }],
     expectV2: [{ method: 'POST', path: '/api/v2/integrations/hubspot/rules', body: RULE }],
     check: (o) => assert.equal(o.id, 3),
+  },
+  {
+    name: 'integrations rules list --provider',
+    args: ['integrations', 'rules', 'list', '--provider', 'odoo'],
+    v1: { [`GET ${A}/integrations/rules`]: [] },
+    v2: { 'GET /api/v2/integrations/rules': env([]) },
+    expectV1: [{ method: 'GET', path: `${A}/integrations/rules`, query: { provider: 'odoo' } }],
+    expectV2: [{ method: 'GET', path: '/api/v2/integrations/rules', query: { provider: 'odoo' } }],
+  },
+  {
+    name: 'integrations rules create --body',
+    args: ['integrations', 'rules', 'create', '--body', JSON.stringify(ODOO_RULE)],
+    v1: { [`POST ${A}/integrations/rules`]: { id: 4, ...ODOO_RULE } },
+    v2: { 'POST /api/v2/integrations/rules': env({ id: 4, ...ODOO_RULE }) },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/rules`, body: ODOO_RULE }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/rules', body: ODOO_RULE }],
+  },
+  {
+    name: 'integrations rules run',
+    args: ['integrations', 'rules', 'run', '4', '--object-id', '31'],
+    v1: { [`POST ${A}/integrations/rules/4/run`]: { status: 'ok' } },
+    v2: { 'POST /api/v2/integrations/rules/4/run': env({ status: 'ok' }) },
+    expectV1: [{ method: 'POST', path: `${A}/integrations/rules/4/run`, body: { objectId: '31' } }],
+    expectV2: [{ method: 'POST', path: '/api/v2/integrations/rules/4/run', body: { objectId: '31' } }],
   },
   {
     name: 'integrations hubspot rules update',

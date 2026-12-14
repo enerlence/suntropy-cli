@@ -103,6 +103,110 @@ export function registerIntegrationsCommands(program: Command): void {
     .description('Platforms the account is connected to, with what is linked to each.\nExample:\n  suntropy integrations overview')
     .action(action(integrations, INTEGRATIONS.overview, () => undefined));
 
+  // --- rules (any platform → Suntropy) ---
+  const inRules = integrations
+    .command('rules')
+    .description(
+      'Inbound rules, the same for every platform (HubSpot, Odoo…): when a record is created\n' +
+      'or changes there, Suntropy reads it and runs the rule\'s script (or a preset). Fields:\n' +
+      '  provider       hubspot | odoo\n' +
+      '  objectType     HubSpot: contacts | deals. Odoo: any model (product.product, crm.lead…)\n' +
+      '  trigger        created | updated | createdOrUpdated\n' +
+      '  watchFields    fields whose change fires it (updated / createdOrUpdated)\n' +
+      '  value          optional: only when the one watched field changes to this value\n' +
+      '  filter         Odoo domain, e.g. [["categ_id.name","ilike","Paneles"]]\n' +
+      '  readFields     fields of the record to read; related: HubSpot associations\n' +
+      '  script | preset  preset "study-from-record": a new contact or lead opens a study\n' +
+      'What each platform can listen to: `suntropy integrations rules capabilities --provider odoo`.\n' +
+      'In Odoo, Suntropy creates the automation rule in the account\'s Odoo; what rules and\n' +
+      'webhooks write there does not fire rules again. Odoo only notifies stored fields: watch\n' +
+      'a product cost (standard_price) on product.product, its name on product.template.\n' +
+      'The script runs in an isolated sandbox with NO network:\n' +
+      '  module.exports = async ({ trigger, record, links, rule }) => { ... }\n' +
+      '`links` are the Suntropy records already linked to the record (update, do not duplicate).\n' +
+      'It returns { skip: "reason" } or { steps: [...] }: request (provider + call), study.create,\n' +
+      'inventory (action create | update | upsert, kind panels | inverters | batteries | kits |\n' +
+      'chargers | charger-kits | custom-assets), file (the event PDF to HubSpot or an Odoo record)\n' +
+      'and link. A panel, inverter or battery is not created without its required data\n' +
+      '(manufacturer, power, dimensions…): `catalog: { model, brand }` in the step takes it from\n' +
+      'the datasheet in Suntropy\'s catalogue. Test with `rules run` before enabling.',
+    );
+
+  const ruleInput = (opts: { file?: string; body?: string; scriptFile?: string }, required: boolean) => {
+    let rule: Record<string, any> = {};
+    if (opts.file || opts.body) rule = readJsonObject(opts, 'rule');
+    else if (required) throw new Error('Give the rule with --file <path> or --body \'<json>\'.');
+    if (opts.scriptFile) rule.script = readFileSync(opts.scriptFile, 'utf-8');
+    if (!Object.keys(rule).length) throw new Error('Nothing to change: give --file, --body or --script-file.');
+    return rule;
+  };
+
+  inRules
+    .command('list')
+    .description('The account\'s rules, of every platform or one.\nExample:\n  suntropy integrations rules list --provider odoo --fields id,label,enabled,objectType,trigger')
+    .option('--provider <provider>', 'hubspot | odoo')
+    .action(action(inRules, INTEGRATIONS.rulesList, (opts) => ({ provider: opts.provider })));
+
+  inRules
+    .command('capabilities')
+    .description('What a platform\'s rules can listen to: object types, fields, filters, presets.\nExample:\n  suntropy integrations rules capabilities --provider hubspot')
+    .option('--provider <provider>', 'hubspot | odoo')
+    .action(action(inRules, INTEGRATIONS.rulesCapabilities, (opts) => ({ provider: opts.provider })));
+
+  inRules
+    .command('get <id>')
+    .description('One rule with its script.\nExample:\n  suntropy integrations rules get 3')
+    .action(action(inRules, INTEGRATIONS.ruleGet, (id: string) => ({ id })));
+
+  inRules
+    .command('create')
+    .description(
+      'Create a rule (disabled unless "enabled": true). Needs an account admin.\n' +
+      'Example (Odoo products → inventory panels):\n' +
+      '  suntropy integrations rules create --script-file producto-a-inventario.js --body \\\n' +
+      '    \'{"provider":"odoo","label":"Paneles de Odoo","objectType":"product.product",\n' +
+      '      "trigger":"createdOrUpdated","watchFields":["default_code","standard_price"],\n' +
+      '      "filter":[["categ_id.name","ilike","Paneles"]],"readFields":["name","default_code","standard_price","product_properties"]}\'',
+    )
+    .option('--file <path>', 'JSON file with the rule')
+    .option('--body <json>', 'The rule as inline JSON')
+    .option('--script-file <path>', 'The .js file with the script (overrides "script")')
+    .action(action(inRules, INTEGRATIONS.ruleCreate, (opts) => ({ rule: ruleInput(opts, true) })));
+
+  inRules
+    .command('update <id>')
+    .description(
+      'Change the fields given of a rule (the platform cannot change).\nExamples:\n' +
+      '  suntropy integrations rules update 3 --body \'{"enabled":true}\'\n' +
+      '  suntropy integrations rules update 3 --script-file producto-a-inventario.js',
+    )
+    .option('--file <path>', 'JSON file with the fields')
+    .option('--body <json>', 'The fields as inline JSON')
+    .option('--script-file <path>', 'A new script from a .js file')
+    .action(action(inRules, INTEGRATIONS.ruleUpdate, (id: string, opts) => ({ id, rule: ruleInput(opts, false) })));
+
+  inRules
+    .command('delete <id>')
+    .description('Delete a rule and what Suntropy created for it in the platform (what it did stays).\nExample:\n  suntropy integrations rules delete 3')
+    .action(action(inRules, INTEGRATIONS.ruleDelete, (id: string) => ({ id })));
+
+  inRules
+    .command('run <id>')
+    .description(
+      'Run a rule now over one record of its platform, as if its event had arrived (even if\n' +
+      'disabled). Its steps REALLY run. Returns the execution: script logs, result and each step.\n' +
+      'Example:\n  suntropy integrations rules run 3 --object-id 31',
+    )
+    .requiredOption('--object-id <id>', 'The record id in the platform (HubSpot object id, Odoo record id)')
+    .action(action(inRules, INTEGRATIONS.ruleRun, (id: string, opts) => ({ id, objectId: String(opts.objectId) })));
+
+  inRules
+    .command('executions <id>')
+    .description('The latest runs of a rule (logs, result, steps).\nExample:\n  suntropy integrations rules executions 3 --status error')
+    .option('--status <status>', 'ok | error | skipped')
+    .option('--limit <n>', 'How many (1-100, default 20)', (v) => parseInt(v, 10))
+    .action(action(inRules, INTEGRATIONS.ruleExecutions, (id: string, opts) => ({ id, limit: opts.limit, status: opts.status })));
+
   // --- links ---
   const links = integrations
     .command('links')
@@ -214,7 +318,8 @@ export function registerIntegrationsCommands(program: Command): void {
   const hsRules = hubspot
     .command('rules')
     .description(
-      'HubSpot → Suntropy rules with a script. When a contact or deal is created, or\n' +
+      'HubSpot rules in their first shape; `suntropy integrations rules` is the same for every\n' +
+      'platform. HubSpot → Suntropy rules with a script. When a contact or deal is created, or\n' +
       'lifecyclestage / hs_lead_status (contacts) or dealstage (deals) changes (optionally to one\n' +
       'value), Suntropy reads the record and runs the rule\'s script in an isolated sandbox with\n' +
       'NO network:\n' +
