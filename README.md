@@ -221,6 +221,12 @@ suntropy studies comment <studyId> --content "Updated via CLI"
 - `suntropy studies set batteries --file study.json --battery-id <id> ...` - Local file: writes the app model (no results with battery until `studies batteries set` after `studies save`)
 - `suntropy battery-studies simulate|optimize --solar-study <studyId>` - Compare batteries on a solar study
 
+**Battery study** (consumer without a solar study; saved study, no JSON by hand, never `studies set …`):
+- `suntropy battery-studies create --client-name <name> --consumption c.json (--production pv.json | --no-solar)` - Client and real curves
+- `suntropy battery-studies set-tariff <id> --tariff 3.0TD --zone peninsula [--contracted '{"p1":15,...}']` - Tariff periods
+- `suntropy battery-studies set-prices <id> --energy '{"p1":0.18,...}' [--power '{...}'] [--excesses-mode gridSelling --excesses-price 60]` - Prices (€/kWh, €/kW·day, €/MWh)
+- `suntropy battery-studies optimize --study <id>` → `set-battery <id> --battery-id <n> --strategy timeOfUse [--cost <€>]` → `get <id> --summary`
+
 **Auto-validation:** Every `set`/`add`/`calculate` command returns the current completion status:
 
 ```json

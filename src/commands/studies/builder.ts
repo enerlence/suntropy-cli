@@ -278,7 +278,36 @@ function readStudy(filePath: string): Study {
   if (!existsSync(filePath)) {
     throw new Error(`Study file not found: ${filePath}. Use 'studies init --file ${filePath}' to create one.`);
   }
-  return JSON.parse(readFileSync(filePath, 'utf-8'));
+  const study = JSON.parse(readFileSync(filePath, 'utf-8'));
+  assertSolarStudyFile(study, filePath);
+  return study;
+}
+
+/**
+ * `studies set|validate|save` work on a solar study file (`studies init` or `studies pull`). A battery study
+ * (or any other JSON) used to fail deep inside with "Cannot set properties of undefined (setting 'stepsProgress')".
+ */
+function assertSolarStudyFile(study: unknown, filePath: string): asserts study is Study {
+  if (!study || typeof study !== 'object' || Array.isArray(study)) {
+    throw new Error(`${filePath} is not a study (expected a JSON object from \`studies init\` or \`studies pull\`)`);
+  }
+  const s = study as Study;
+  if (s.studyMode === 'battery' || 'batteryStudyProgress' in s || ('hasSolarInstallation' in s && !('solarStudyProgress' in s))) {
+    throw new Error(
+      `${filePath} is a battery study, not a solar study: \`studies set …\` does not apply. Use the battery study commands on the ` +
+        'saved study: `suntropy battery-studies create|set-client|set-tariff|set-prices|set-curves|set-battery <batteryStudyId>`.',
+    );
+  }
+  if (!s.solarStudyProgress || typeof s.solarStudyProgress !== 'object') {
+    throw new Error(
+      `${filePath} has no solarStudyProgress, so it is not a solar study file of the CLI: start one with \`studies init --file ${filePath}\` ` +
+        'or download a saved one with `studies pull <studyId> --file …`.',
+    );
+  }
+  const progress = s.solarStudyProgress as Partial<SolarStudyProgress>;
+  if (!progress.stepsProgress || typeof progress.stepsProgress !== 'object') {
+    progress.stepsProgress = { clientDetails: undefined, consumption: undefined, surfacesSelector: undefined, production: undefined, results: undefined, economicBalance: undefined };
+  }
 }
 
 function writeStudy(filePath: string, study: Study): void {
