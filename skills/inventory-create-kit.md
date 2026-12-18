@@ -31,7 +31,7 @@ suntropy inventory kits panels create --data '{
 ```
 Guarda el `idKitSolarPanel` del resultado.
 
-Campos disponibles: name, peakPower, efficiency, panelDegradation, technology, width, heigth, depth, costPerUnit, referenceId, imageUrl, manufacturer, manufacturingWarranty, materialsWarranty, description
+Campos disponibles: name, peakPower, efficiency, panelDegradation, technology, width, heigth, depth, costPerUnit, referenceId, imageUrl, manufacturer, manufacturingWarranty, materialsWarranty, description (máx. 255 caracteres)
 
 #### Inversor del kit
 ```bash
@@ -46,7 +46,7 @@ suntropy inventory kits inverters create --data '{
 ```
 Guarda el `idKitInverter` del resultado.
 
-Campos disponibles: name, nominalPower, efficiency, isMicroinverter, costPerUnit, referenceId, imageUrl, manufacturer, manufacturingWarranty, materialsWarranty, description
+Campos disponibles: name, nominalPower, efficiency, isMicroinverter, costPerUnit, referenceId, imageUrl, manufacturer, manufacturingWarranty, materialsWarranty, description (máx. 255 caracteres)
 
 #### Batería (opcional)
 Los kits referencian baterías del inventario general directamente (no tienen entidad separada):

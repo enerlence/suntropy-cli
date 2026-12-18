@@ -25,6 +25,13 @@ Un inversor creado con `nominalPower: 5000` queda registrado como **5000 kW = 5 
 no aparecerá nunca en la recomendación de inversores (que compara `nominalPower`
 contra la potencia pico en kWp) y en el inventario se leerá como megavatios.
 
+## Longitud de los textos
+
+- **`description`: 255 caracteres como máximo** en paneles, inversores, cargadores, aerotermias, equipos personalizados, kits de cargador y de aerotermia, y paneles e inversores de kit. Las baterías no tienen ese límite; los kits solares y las baterías de kit no tienen `description`.
+- Escribe una descripción comercial breve: los datos técnicos van en sus propios campos o en la ficha técnica (`technicalSheetDocumentURL`).
+- El resto de textos (`name`, `identifier`, `label`, `referenceId`, las URL…) admite 255; `internalReference`, 64.
+- Si un texto no cabe, la CLI falla sin enviar nada (`code: "VALUE_TOO_LONG"`) y dice qué campo es, cuánto mide y cuál es el máximo: acórtalo y repite. Las versiones anteriores de la CLI no lo comprueban y el servidor puede responder un 500 sin explicar la causa.
+
 ## Tipos de elementos y sus campos
 
 ### Paneles solares (`suntropy inventory panels create`)
@@ -40,7 +47,7 @@ contra la potencia pico en kWp) y en el inventario se leerá como megavatios.
 | costPerUnit | number | No | 120 (€) |
 | active | boolean | No | true |
 | referenceId | string | No | "JAM72S30-450" |
-| description | string | No | - |
+| description | string | No | máx. 255 caracteres |
 
 ```bash
 suntropy inventory panels create --data '{"name":"JA Solar 450W","peakPower":450,"efficiency":21.3,"costPerUnit":120,"active":true}'

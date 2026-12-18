@@ -208,7 +208,21 @@ export function assertFound<T>(data: T, entity: string, id: string): T {
   return data;
 }
 
+const errorHints = new WeakMap<object, string>();
+
+/** Attaches advice to an API error: `handleApiError` adds it to the message. */
+export function withErrorHint<E extends object>(err: E, hint: string): E {
+  errorHints.set(err, hint);
+  return err;
+}
+
 export function handleApiError(err: unknown): ApiError {
+  const api = toApiError(err);
+  const hint = err && typeof err === 'object' ? errorHints.get(err) : undefined;
+  return hint ? { ...api, message: `${api.message.replace(/\.$/, '')}. ${hint}` } : api;
+}
+
+function toApiError(err: unknown): ApiError {
   if (axios.isAxiosError(err)) {
     const ae = err as AxiosError;
     const v2 = v2ErrorBody(ae.response?.data);
