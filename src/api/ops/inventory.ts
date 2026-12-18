@@ -25,6 +25,7 @@ import {
   type Page,
   type RefRule,
 } from '../translate.js';
+import { withTextLimits } from '../inventory-limits.js';
 
 export interface InventoryV2 {
   /** v2 resource: `/api/v2/inventory/<resource>`. */
@@ -174,14 +175,14 @@ function getOp(cfg: ResourceConfig): Operation<{ id: string }, unknown> {
 }
 
 function createOp(cfg: ResourceConfig): Operation<{ body: Json | undefined }, unknown> {
-  return operation(`inventory.${cfg.name}.create`, {
+  return withTextLimits(cfg.name, operation(`inventory.${cfg.name}.create`, {
     v1: v1('post', cfg.basePath, { body: ({ body }) => body }),
     v2: v2('post', inventoryPath(cfg), { body: ({ body }) => toV2Body(cfg, body), out: fromV2(cfg) }),
-  });
+  }));
 }
 
 function updateOp(cfg: ResourceConfig): Operation<{ id: string; body: Json | undefined }, unknown> {
-  return operation(`inventory.${cfg.name}.update`, {
+  return withTextLimits(cfg.name, operation(`inventory.${cfg.name}.update`, {
     v1: cfg.putBodyOnly
       ? // The id goes in the body; as a number so TypeORM matches the integer key.
         v1('put', cfg.basePath, { body: ({ id, body }) => ({ ...body, [cfg.idField]: numericId(id) }) })
@@ -189,7 +190,7 @@ function updateOp(cfg: ResourceConfig): Operation<{ id: string; body: Json | und
           body: ({ id, body }) => (cfg.v1IdInBody ? { ...body, [cfg.idField]: numericId(id) } : body),
         }),
     v2: v2('patch', ({ id }) => inventoryPath(cfg, id), { body: ({ body }) => toV2Body(cfg, body), out: fromV2(cfg) }),
-  });
+  }));
 }
 
 function deleteOp(cfg: ResourceConfig): Operation<{ id: string }, unknown> {
@@ -280,14 +281,14 @@ function wholeList(id: string, v1Path: string, v2Path: string, v2Query: Json = {
 
 const kitComponent = (name: 'panels' | 'inverters' | 'batteries', v1Base: string, v2Resource: string) => ({
   list: wholeList(`inventory.kits.${name}.list`, v1Base, `/inventory/${v2Resource}`, { sort: 'id' }),
-  create: operation<{ body: Json }, unknown>(`inventory.kits.${name}.create`, {
+  create: withTextLimits(`kits.${name}`, operation<{ body: Json }, unknown>(`inventory.kits.${name}.create`, {
     v1: v1('post', v1Base, { body: ({ body }) => body }),
     v2: v2('post', `/inventory/${v2Resource}`, { body: ({ body }) => toV2Refs(omit(body, ['clientUID']), [MANUFACTURER_REF]) }),
-  }),
-  update: operation<{ id: string; body: Json }, unknown>(`inventory.kits.${name}.update`, {
+  })),
+  update: withTextLimits(`kits.${name}`, operation<{ id: string; body: Json }, unknown>(`inventory.kits.${name}.update`, {
     v1: v1('put', ({ id }) => `${v1Base}/${id}`, { body: ({ body }) => body }),
     v2: v2('patch', ({ id }) => `/inventory/${v2Resource}/${id}`, { body: ({ body }) => toV2Refs(omit(body, ['clientUID']), [MANUFACTURER_REF]) }),
-  }),
+  })),
   delete: operation<{ id: string }, unknown>(`inventory.kits.${name}.delete`, {
     v1: v1('delete', ({ id }) => `${v1Base}/${id}`, { out: (_d, { id }) => deletedOne(id) }),
     v2: v2('delete', ({ id }) => `/inventory/${v2Resource}/${id}`, { out: (_d, { id }) => deletedOne(id) }),
@@ -338,10 +339,10 @@ export const KITS = {
     v1: v1('put', ({ id }) => `/solar-kits/archive/${id}`, { out: (_d, { id }) => ({ idSolarKit: numericId(id), active: false }) }),
     v2: v2('post', ({ id }) => `/inventory/kits/${id}/archive`, { out: (_d, { id }) => ({ idSolarKit: numericId(id), active: false }) }),
   }),
-  assemble: operation<{ body: Json }, unknown>('inventory.kits.assemble', {
+  assemble: withTextLimits('kits', operation<{ body: Json }, unknown>('inventory.kits.assemble', {
     v1: v1('post', '/solar-kits', { body: ({ body }) => body }),
     v2: v2('post', '/inventory/kits', { body: ({ body }) => toV2Refs(body, KIT_REFS) }),
-  }),
+  })),
   /** Every active kit: `studies optimize-peakpower` (B-69). */
   allActive: operation<void, unknown[]>('inventory.kits.all-active', {
     v1: v1('get', '/solar-kits', { out: (data) => parseV1List(data).items }),
@@ -351,10 +352,10 @@ export const KITS = {
 
 export const MANUFACTURERS = {
   list: wholeList('inventory.manufacturers.list', '/manufacturers', '/inventory/manufacturers'),
-  create: operation<{ body: Json }, unknown>('inventory.manufacturers.create', {
+  create: withTextLimits('manufacturers', operation<{ body: Json }, unknown>('inventory.manufacturers.create', {
     v1: v1('post', '/manufacturers', { body: ({ body }) => body }),
     v2: v2('post', '/inventory/manufacturers', { body: ({ body }) => body }),
-  }),
+  })),
 };
 
 /** v2-style `customAssetTypeId` → v1 `customAssetType: { idCustomAssetType }`. */
@@ -373,21 +374,21 @@ export const CUSTOM_FIELDS = {
     v1: v1('get', ({ id }) => `/custom-asset/custom-field/id/${id}`, { out: (data) => foundOr404(data) }),
     v2: v2('get', ({ id }) => `/inventory/custom-fields/${id}`),
   }),
-  create: operation<{ body: Json | undefined }, unknown>('inventory.custom-fields.create', {
+  create: withTextLimits('custom-fields', operation<{ body: Json | undefined }, unknown>('inventory.custom-fields.create', {
     // The documented `customAssetTypeId` is not a column: v1 needs the relation
     // object, or it saves a field that belongs to no type.
     v1: v1('post', '/custom-asset/custom-field', { body: ({ body }) => customFieldV1Body(body) }),
     v2: v2('post', '/inventory/custom-fields', {
       body: ({ body }) => toV2Refs(body, [{ from: 'customAssetType', to: 'customAssetTypeId', key: 'idCustomAssetType' }]),
     }),
-  }),
-  update: operation<{ id: string; body: Json | undefined }, unknown>('inventory.custom-fields.update', {
+  })),
+  update: withTextLimits('custom-fields', operation<{ id: string; body: Json | undefined }, unknown>('inventory.custom-fields.update', {
     v1: v1('put', ({ id }) => `/custom-asset/custom-field/${id}`, { body: ({ body }) => customFieldV1Body(body) }),
     v2: v2('patch', ({ id }) => `/inventory/custom-fields/${id}`, {
       body: ({ body }) =>
         toV2Refs(omit(body, ['idCustomField', 'clientUID']), [{ from: 'customAssetType', to: 'customAssetTypeId', key: 'idCustomAssetType' }]),
     }),
-  }),
+  })),
   delete: operation<{ id: string }, unknown>('inventory.custom-fields.delete', {
     v1: v1('delete', ({ id }) => `/custom-asset/custom-field/${id}`, { out: (_d, { id }) => deletedOne(id) }),
     v2: v2('delete', ({ id }) => `/inventory/custom-fields/${id}`, { out: (_d, { id }) => deletedOne(id) }),

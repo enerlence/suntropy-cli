@@ -264,6 +264,10 @@ suntropy inventory panels delete <id>
 #   kits, charger-kits, heatpump-kits, manufacturers
 ```
 
+Creates and updates check the length of the text fields before sending anything. `description` holds up to 255
+characters (no limit in batteries), like the other texts; `internalReference`, 64. A longer text fails with
+`code: "VALUE_TOO_LONG"` and names the field, its length and the maximum.
+
 **Equipment catalogue (search manufacturer devices and import them with their datasheet):**
 
 ```bash
