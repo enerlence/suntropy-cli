@@ -71,7 +71,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
         });
         if (global.format === 'human' && !global.fields) {
           output(
-            data.map((t) => ({ ...t, steps: t.steps.map((s: any) => s.action).join(' → '), businessGroups: t.businessGroups.join(',') })),
+            data.map((t) => ({ ...t, steps: t.steps.map((s: any) => s.action).join(' → '), businessGroups: t.businessGroups.join(','), tags: (t.tags ?? []).join(',') })),
             { ...global, fields: TEMPLATE_LIST_FIELDS },
           );
           return;
@@ -105,6 +105,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
         'dependencies added). Business groups default to "businesses".\n' +
         'Examples:\n' +
         '  suntropy satvolt templates create --name "Greenvolt industria" --from-campaign 62\n' +
+        '  suntropy satvolt templates create --name "Sonda 5 km" --from-campaign 62 --tags sonda\n' +
         '  suntropy satvolt templates create --name "Solo tejados" --steps \'[{"action":"FIND_ROOFTOP"}]\' --max-leads 100\n' +
         '  suntropy satvolt templates create --data @template.json\n' +
         '  suntropy satvolt templates create --name "Piscinas" --steps @geo-pools.json \\\n' +
@@ -124,6 +125,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
     .option('--sectors-in-flight <n>', 'Sectors mode: sectors in progress at a time (1-20)')
     .option('--lead-batch-size <n>', 'Sectors mode: leads of a sector in the pipeline at a time (1-500)')
     .option('--limit <key=value>', 'Goal for campaigns created from it (repeatable). See: satvolt catalog campaign-limits', collect)
+    .option('--tags <list>', 'Comma-separated tags inherited by campaigns created from it (e.g. sonda). With --from-campaign, default: the tags of that campaign')
     .option('--data <json>', 'Full request body (JSON, @file or -); flags override its fields');
   addParcelOptions(templates.commands[templates.commands.length - 1])
     .action(async (opts) => {
@@ -139,6 +141,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
         if (opts.configurationDescription !== undefined) body.configurationDescription = opts.configurationDescription;
         if (opts.searchQuery) body.searchQuery = opts.searchQuery;
         if (opts.maxLeads !== undefined) body.maxLeads = parseIntOption(opts.maxLeads, '--max-leads');
+        if (opts.tags !== undefined) body.tags = splitList(opts.tags);
         deliveryFields(opts, body);
         if (!body.name) throw new Error('--name is required');
         if (body.fromCampaignId === undefined && body.steps === undefined) {
@@ -157,7 +160,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
     .summary('Replace a whole template (PUT).')
     .description(
       'Replace a template (PUT). The body is the whole template: steps are required and\n' +
-        'omitted fields are cleared, except exportTables (omitted keeps them; [] removes them).\n' +
+        'omitted fields are cleared, except exportTables and tags (omitted keeps them; [] removes them).\n' +
         'Tip: `templates get <id> --save t.json`, edit, update.',
     )
     .requiredOption('--data <json>', 'Template body (JSON, @file or -)')
@@ -182,6 +185,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
         '{uid, remove: true} deletes, {action, config} without uid adds a step.\n' +
         'Examples:\n' +
         '  suntropy satvolt templates patch "Greenvolt industria" --max-leads 500\n' +
+        '  suntropy satvolt templates patch "Informe completo Greenvolt" --tags completo\n' +
         '  suntropy satvolt templates patch "Greenvolt industria" --no-max-leads --business-groups businesses\n' +
         '  suntropy satvolt templates patch <id> --steps \'[{"uid":"8771dae3f9637027","config":{"tariffTemplate":"6.1TD"}}]\'\n' +
         '  suntropy satvolt templates patch "Piscinas" --parcel-min-area 500\n' +
@@ -201,6 +205,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
     .option('--lead-batch-size <n>', 'Sectors mode: leads of a sector in the pipeline at a time (1-500)')
     .option('--limit <key=value>', 'Goals (repeatable); replaces all the goals of the template', collect)
     .option('--no-limits', 'Remove the goals of the template')
+    .option('--tags <list>', 'Comma-separated tags; replaces all the tags of the template (empty string removes them)')
     .option('--data <json>', 'Patch body (JSON, @file or -); flags override its fields');
   addParcelOptions(templates.commands[templates.commands.length - 1], { clearable: true })
     .action(async (idOrName, opts) => {
@@ -217,6 +222,7 @@ export function registerSatvoltTemplateCommands(satvolt: Command): void {
         // commander: --max-leads <n> sets a string, --no-max-leads sets false.
         if (opts.maxLeads === false) body.maxLeads = null;
         else if (opts.maxLeads !== undefined && opts.maxLeads !== true) body.maxLeads = parseIntOption(opts.maxLeads, '--max-leads');
+        if (opts.tags !== undefined) body.tags = splitList(opts.tags);
         deliveryFields(opts, body);
         if (Object.keys(body).length === 0) throw new Error('Nothing to change: pass at least one option');
         const data = await call(satvoltClient(global), 'patch', templatePath(idOrName), { data: body });
