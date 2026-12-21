@@ -8,6 +8,7 @@ import { REFERENCE } from '../../api/ops/reference.js';
 import { KITS, inventoryOps } from '../../api/ops/inventory.js';
 import { resourceByName } from '../inventory/resources.js';
 import { addBatteryConfigOptions, batteriesConfigurationOf, inventoryBattery } from './batteries.js';
+import { alignProductionToConsumption, curveDateRange, dateMismatchWarning, productionRequestDates } from './production-dates.js';
 import { loadConfig, getActiveProfile } from '../../config.js';
 import { output, outputError, type OutputOptions } from '../../output.js';
 
@@ -1415,6 +1416,8 @@ export function registerStudyBuilderCommands(studies: Command): void {
     .command('production')
     .description(
       'Calculate production for study surfaces using backend API.\n' +
+      'The curve gets the year and the exact dates of the study consumption (the year before\n' +
+      'the current one when there is no consumption yet), as the app does.\n' +
       'Example: suntropy studies calculate production --file study.json [--surface-index 0 | --all-surfaces]'
     )
     .option('--file <path>', 'Study file path')
@@ -1432,6 +1435,11 @@ export function registerStudyBuilderCommands(studies: Command): void {
           outputError(new Error('No surfaces in study. Use: studies add surface'));
           return;
         }
+
+        // Production for the year and range of the consumption, or last year without one (frontend parity).
+        const consumption = study.consumption as { days?: unknown[] } | undefined;
+        const dates = productionRequestDates(consumption);
+        const market = study.market as string | undefined;
 
         const indicesToCalc = opts.surfaceIndex !== undefined
           ? [parseInt(opts.surfaceIndex)]
@@ -1455,17 +1463,23 @@ export function registerStudyBuilderCommands(studies: Command): void {
               + `Using the 5000W default — production will be wrong. Set the panels and kit/panel before calculating.`,
             ));
           }
-          const body = {
+          const body: Record<string, unknown> = {
             lat,
             long: lng,
             instaledPower: installedPower,
             angle: (surface.inclination as number) || (surface.angle as number) || 30,
             azimuth: (surface.orientation as number) || (surface.azimuth as number) || 180,
             lossesPercentage: parseFloat(opts.losses),
-            year: new Date().getFullYear(),
+            ...dates,
             isOptimized: false,
           };
-          surface.production = await invoke(STUDIES.calculateProduction, global, body);
+          if (market) body.market = market;
+          const production = await invoke(STUDIES.calculateProduction, global, body) as Record<string, unknown> | null;
+          // Same dates as the consumption: results cross both curves by exact date (frontend alignPowerCurveDates).
+          if (production && Array.isArray(production.days) && consumption?.days?.length) {
+            production.days = alignProductionToConsumption(production.days, consumption);
+          }
+          surface.production = production;
         }
 
         // Write back and validate
@@ -1520,9 +1534,12 @@ export function registerStudyBuilderCommands(studies: Command): void {
 
         // Aggregate production from all surfaces (replicates SolarResultCalculator.aggregateProductionResults)
         let totalProdCurve: InstanceType<typeof PowerCurve> | null = null;
-        for (const surf of surfaces) {
+        const dateWarnings: string[] = [];
+        for (const [surfIndex, surf] of surfaces.entries()) {
           const prod = surf.production as { days?: unknown[]; identifier?: string } | undefined;
           if (prod?.days?.length) {
+            const warning = dateMismatchWarning(consumption, prod, `Production of surface ${surfIndex}`);
+            if (warning) dateWarnings.push(warning);
             const surfProd = new PowerCurve(prod.days, false, prod.identifier || 'production', false);
             totalProdCurve = totalProdCurve ? totalProdCurve.aggregatePowerCurve(surfProd) : surfProd;
           }
@@ -1532,6 +1549,7 @@ export function registerStudyBuilderCommands(studies: Command): void {
           outputError(new Error('No production curves found. Use: studies calculate production'));
           return;
         }
+        for (const warning of dateWarnings) process.stderr.write(JSON.stringify({ warning }) + '\n');
 
         const results: Record<string, unknown> = {};
 
@@ -1720,7 +1738,7 @@ export function registerStudyBuilderCommands(studies: Command): void {
           s.results = results;
           return undefined;
         });
-        output(result, global);
+        output(dateWarnings.length ? { ...result, warnings: dateWarnings } : result, global);
       } catch (err) {
         outputError(handleApiError(err));
       }
@@ -2361,14 +2379,17 @@ async function fetchPeriodDistribution(
   const tariffId = atrTariff.idTarifaATR as number;
   const zoneId = (geoZone?.idZona as number) || 1;
   const market = (study.market as string) || 'es';
+  // Periods of the consumption dates: aggregateByPeriod matches days by exact date, so a
+  // distribution of another year leaves every consumption day without a period.
+  const range = curveDateRange(study.consumption as { days?: unknown[] } | undefined);
   const year = new Date().getFullYear();
 
   try {
     const data = await invoke(REFERENCE.periods, global, {
       tariffId,
       zoneId,
-      startDate: `${year}-01-01`,
-      endDate: `${year}-12-31`,
+      startDate: range?.startDate ?? `${year}-01-01`,
+      endDate: range?.endDate ?? `${year}-12-31`,
       market,
     });
     if (Array.isArray(data) && data.length > 0) return data;
