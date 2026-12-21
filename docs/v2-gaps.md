@@ -137,6 +137,13 @@ Resto del inventario:
 | `config solarform advanced delete` | DELETE `/solar/solar-form/config/advanced` | DELETE `/settings/solar-form/advanced`. Salida `{ success: true }` | C16 |
 | `shareables create` | POST `/templates/shareable?<link-params>` | POST `/shares` con `linkParams: { … }` | C17 |
 | `templates list` | GET `/solar/api/templates?templateIdentifier` | GET `/templates?templateIdentifier` | ya existía |
+| `templates get`, `pull` | GET `/templates/templates/findTemplate/:id` (pública: la CLI comprueba que el `clientUID` es el de la sesión) y la forma la da la CLI | GET `/templates/:id?pages=summary\|full` | plantillas HTML |
+| `templates create` | POST `/templates/templates/saveTemplate` con las páginas HTML montadas por la CLI | POST `/templates` (201) | plantillas HTML |
+| `templates update` | PUT `/templates/templates/updateTemplate/:id` | PATCH `/templates/:id` | plantillas HTML |
+| `templates delete` | DELETE `/templates/templates/:id` | DELETE `/templates/:id` | plantillas HTML |
+| `templates pages add\|replace\|remove\|move`, `push` | GET `findTemplate/:id` + PUT `/templates/templates/content/:id` con la lista entera de páginas | POST `/templates/:id/pages`, PUT y DELETE `/templates/:id/pages/:uuid`, PUT `/templates/:id/pages` (`{ order }`) | plantillas HTML |
+| `templates catalog categories\|formulas\|runtime` | ninguna petición: catálogo empaquetado en la CLI (`src/templates/formula-catalog.json`) | GET `/templates/catalog/categories\|formulas\|runtime` | plantillas HTML |
+| `templates preview` | lo mismo que `studies pdf` con `templateId` | lo mismo que `studies pdf`; los dos devuelven `pageDiagnostics` | plantillas HTML |
 | `geocode resolve` / `reverse` | GET `/solar/api/geocode` / `/api/reverse-geocode` | GET `/reference/geocode` / `/reference/reverse-geocode` | ya existía |
 | `satvolt …`, `satvolt credits …` | `/satvolt/api/v1/…`, `/payments/…` | `/leadgen/…`, `/leadgen/credit-packs…` | PR #47 |
 | `auth status` | GET `/security/…` | GET `/me` | PR #47 |

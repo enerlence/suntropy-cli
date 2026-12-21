@@ -502,6 +502,38 @@ suntropy templates list --fields _id,templateName --format csv
 `--type` (default `solarStudy`): `solarStudy | colectiveSolarStudy | veChargerStudy | generic`.
 `generic` lists the untyped templates (sends no `templateIdentifier` filter).
 
+#### HTML templates (0.32.0)
+
+Create and edit templates made of HTML pages (the "HTML page" mode of the
+template editor) from files, so an agent can write a custom document as code.
+See the [template-html skill](skills/template-html.md) for the full workflow
+and rules.
+
+```bash
+suntropy templates catalog runtime                                   # how a page renders: sheet, tokens, CSS variables, `suntropy` API
+suntropy templates catalog formulas --search "ahorro anual" --fields token,label,unit
+suntropy templates data --study <studyId> --path clientDetails.identifier
+
+suntropy templates init --dir ./propuesta --name "Propuesta 2027"    # template.json + pages/01-cover/{page.html,style.css,script.js}
+suntropy templates validate --dir ./propuesta                        # unknown formulas, broken js, http scripts, sizes
+suntropy templates create --dir ./propuesta
+suntropy templates preview <templateId> --study <studyId> --output preview.pdf   # PDF + per-page JS errors (pageDiagnostics)
+
+suntropy templates pull <templateId> --dir ./propuesta               # edit an existing template as files
+suntropy templates push <templateId> --dir ./propuesta [--dry-run] [--prune] [--convert]
+
+suntropy templates get <templateId> [--code]
+suntropy templates pages add|replace|move|remove …
+suntropy templates update <templateId> --name … | delete <templateId> --yes
+```
+
+With an API v2 key the commands use `/api/v2/templates…` (`documents:read` /
+`documents:write`). With a user session they use the sharing template routes,
+and the catalogue is the copy bundled with the CLI
+(`src/templates/formula-catalog.json`, generated in the suntropy front with
+`npm run catalog:template-formulas`). Pages built with components in the editor
+are listed but never changed, unless `--convert` turns one into HTML.
+
 ### `suntropy automations` / `suntropy integrations` - Webhooks and HubSpot/Odoo flows
 
 Build webhooks and HubSpot/Odoo flows. Read the catalog first: events, `${placeholders}` per event and `&{FORMULAS}`.

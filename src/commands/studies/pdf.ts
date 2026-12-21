@@ -37,6 +37,22 @@ export interface PdfJob {
   templateId?: string;
   templateName?: string;
   templateSelection?: 'user' | 'conditional' | 'account' | 'first';
+  /**
+   * What each HTML page of the template reported while rendering: whether it
+   * finished, its JavaScript errors and console output. Only for templates
+   * with HTML pages, once the job settles.
+   */
+  pageDiagnostics?: PageDiagnostics[];
+}
+
+/** As sharing returns it (`src/pdf-jobs/page-diagnostics.ts`). */
+export interface PageDiagnostics {
+  pageUuid: string;
+  pageIndex?: number;
+  ready: boolean;
+  errors: { type: string; message: string; line?: number; column?: number }[];
+  logs: { level: string; message: string }[];
+  externalScripts: { url: string; loaded: boolean }[];
 }
 
 export interface PdfRun extends PdfJob {
@@ -137,6 +153,7 @@ export async function runPdfJob(
     ...(job.memoryMib ? { memoryMib: job.memoryMib } : {}),
     ...(job.expiresAt ? { expiresAt: job.expiresAt } : {}),
     ...(job.error ? { error: job.error } : {}),
+    ...(job.pageDiagnostics?.length ? { pageDiagnostics: job.pageDiagnostics } : {}),
     ...(first.templateSelection
       ? { templateId: first.templateId, templateName: first.templateName, templateSelection: first.templateSelection }
       : {}),
