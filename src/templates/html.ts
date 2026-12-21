@@ -13,6 +13,11 @@ import catalogJson from './formula-catalog.json';
 
 export const TEMPLATE_TYPES = ['solarStudy', 'colectiveSolarStudy', 'veChargerStudy', 'heatpumpStudy', 'batteryStudy', 'connectReport'] as const;
 export const LANGUAGES = ['es', 'en', 'fr', 'it', 'pt', 'cat', 'de'];
+/** The sheet a page fills, and what is left inside the default 0.75 cm padding (fullBleed removes it). */
+export const SHEET = {
+  portrait: { size: '26.5 × 37.49 cm', usable: '25 × 35.99 cm' },
+  landscape: { size: '37.49 × 26.5 cm', usable: '35.99 × 25 cm' },
+};
 export const LIMITS = { pageBytes: 512 * 1024, templateBytes: 8 * 1024 * 1024, pages: 60, externalScripts: 10 };
 
 export interface HtmlContent {
@@ -169,6 +174,15 @@ export function bundledCategories(templateIdentifier: string): FormulaCategory[]
 
 const normalize = (value: string) => value.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const STOP_WORDS = new Set('del las los una con por para que the and sus sin'.split(' '));
+/** Words an installer uses that the labels say differently. */
+const SYNONYMS: Record<string, string[]> = {
+  inversion: ['pvp', 'coste'],
+  presupuesto: ['pvp', 'coste'],
+  precio: ['pvp'],
+  amortizacion: ['retorno', 'roi'],
+  payback: ['retorno', 'roi'],
+  retorno: ['roi'],
+};
 
 /** Same search as `GET /api/v2/templates/catalog/formulas` (and Alexandria's). */
 export function searchFormulas(templateIdentifier: string, filters: { category?: string; search?: string; kind?: string } = {}): FormulaEntry[] {
@@ -184,19 +198,28 @@ export function searchFormulas(templateIdentifier: string, filters: { category?:
   if (!filters.search) return scope;
   const phrase = normalize(filters.search);
   const terms = Array.from(new Set(phrase.split(/[\s,;/|]+/).filter((term) => term.length >= 3 && !STOP_WORDS.has(term))));
+  const matches = (text: string, term: string) => text.includes(term) || (SYNONYMS[term] ?? []).some((synonym) => text.includes(synonym));
   const scored = scope
     .map((formula) => {
+      const label = normalize(formula.label);
       const haystack = normalize(
         [formula.label, formula.description, formula.token, formula.abbreviation, labels.get(formula.category) || formula.category].filter(Boolean).join(' '),
       );
-      const hits = terms.filter((term) => haystack.includes(term)).length;
-      // The phrase in the label first: "potencia pico" → &{PEAK_POWER}.
-      const inLabel = normalize(formula.label).includes(phrase) ? 500 : 0;
-      return { formula, hits, score: (haystack.includes(phrase) ? 1000 + inLabel : 0) + hits };
+      const hits = terms.filter((term) => matches(haystack, term)).length;
+      const labelHits = terms.filter((term) => matches(label, term)).length;
+      // Every word in the label beats the literal phrase anywhere: "ahorro anual" →
+      // "Ahorro económico anual" before "Ahorro anual de la batería con…".
+      const strength = terms.length && labelHits === terms.length ? 2000 : haystack.includes(phrase) ? 1000 : 0;
+      return { formula, hits, score: strength + labelHits * 10 + hits };
     })
     .filter((entry) => entry.score > 0);
   const all = terms.length ? scored.filter((entry) => entry.hits === terms.length || entry.score >= 1000) : scored;
-  return (all.length ? all : scored).sort((a, b) => b.score - a.score || a.formula.label.localeCompare(b.formula.label)).map((entry) => entry.formula);
+  const seen = new Set<string>();
+  return (all.length ? all : scored)
+    // Ties: the shorter label is the plain value, the longer ones its variants.
+    .sort((a, b) => b.score - a.score || a.formula.label.length - b.formula.label.length || a.formula.label.localeCompare(b.formula.label))
+    .map((entry) => entry.formula)
+    .filter((formula) => !seen.has(formula.token) && !!seen.add(formula.token));
 }
 
 // ─── Checks before writing ────────────────────────────────────────────────

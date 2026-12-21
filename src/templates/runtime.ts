@@ -10,7 +10,8 @@ export const HTML_PAGE_RUNTIME = {
   sheet: {
     portrait:
       '26.5 cm × 37.49 cm (A4 scaled ×1.262), 0.75 cm padding unless fullBleed is true',
-    landscape: 'the same sheet turned: set landscape on the template',
+    landscape: '37.49 cm × 26.5 cm, the same sheet turned: set landscape on the template',
+    usable: 'inside the padding: 25 × 35.99 cm portrait, 35.99 × 25 cm landscape; fullBleed gives the whole sheet',
     advice:
       'Size the page to the iframe (width:100%; height:100%) instead of fixed pixels. Content that does not fit is clipped, never moved to a new sheet: one page of the template is one sheet.',
   },
@@ -20,14 +21,18 @@ export const HTML_PAGE_RUNTIME = {
       '${jsonPath}: a field of the study, e.g. ${clientDetails.identifier}. Paths come from GET /templates/catalog/formulas (kind parameter).',
     formula:
       '&{IDENTIFIER}: a value calculated from the study, e.g. &{PRODUCTION_MWH}. Identifiers come from GET /templates/catalog/formulas (kind function).',
+    output:
+      'Formulas print the number already formatted for the locale (thousands separator, usually 2 decimals) and WITHOUT the unit: write the unit of the catalogue entry next to it, e.g. &{PEAK_POWER} kWp, &{ANNUAL_ECONOMIC_SAVING} €. Variants ending in _ND print without decimals.',
+    pageNumbers:
+      '${pageNumber} and ${totalPages} print the number of this sheet and the total in html and css; in js use suntropy.page.number and suntropy.page.total.',
     customFields:
       '${customFieldsValues.<groupApiName>.<fieldApiName>}: custom fields of the account; they are not in the catalogue.',
     rule: 'An unknown token is printed as is, braces included. Never type a figure of the study by hand: write its token.',
   },
   cssVariables: {
     palette:
-      'var(--primary), var(--btnSecondary) and every other colour of the account theme palette, plus one variable per chart series of palette.graphSeries',
-    logo: 'var(--logo-url), usable as background-image',
+      'var(--primary), var(--btnPrimary), var(--btnSecondary), var(--background), var(--navbarBackgroundColor) and the chart series var(--graph1) … var(--graph6): the colours of the account theme. A colour the account has not set is not declared: always give a fallback, e.g. var(--graph2, #f5a623). In js the same keys are in suntropy.palette (series under suntropy.palette.graphSeries).',
+    logo: 'var(--logo-url), usable as background-image; only declared when the account has a logo, so give the element a size and leave it empty otherwise',
     fonts:
       'the font families of the app are declared in the page and can be used by name',
   },

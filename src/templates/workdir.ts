@@ -150,10 +150,11 @@ export function initTemplateDir(dir: string, input: { templateName: string; temp
       '<main class="sheet">',
       '  <header><div class="logo"></div><h1>${clientDetails.identifier}</h1></header>',
       '  <section class="kpis">',
-      '    <div><span>Potencia</span><strong>&{PEAK_POWER}</strong></div>',
-      '    <div><span>Ahorro anual</span><strong>&{ANNUAL_ECONOMIC_SAVING}</strong></div>',
+      '    <div><span>Potencia</span><strong>&{PEAK_POWER} kWp</strong></div>',
+      '    <div><span>Ahorro anual</span><strong>&{ANNUAL_ECONOMIC_SAVING} €</strong></div>',
       '  </section>',
-      '  <canvas id="production"></canvas>',
+      '  <div class="chart"><canvas id="production"></canvas></div>',
+      '  <footer>Página ${pageNumber} de ${totalPages}</footer>',
       '</main>',
       '',
     ].join('\n'),
@@ -162,12 +163,14 @@ export function initTemplateDir(dir: string, input: { templateName: string; temp
     join(root, pageDir, FILES.css),
     [
       '.sheet { height: 100%; display: flex; flex-direction: column; gap: 1cm; font-family: inherit; }',
-      'header { display: flex; align-items: center; gap: 1cm; color: var(--primary); }',
+      '/* Account colours: always with a fallback, a colour the account has not set is not declared. */',
+      'header { display: flex; align-items: center; gap: 1cm; color: var(--primary, #1f3a5f); }',
       '.logo { width: 4cm; height: 2cm; background: var(--logo-url) left center / contain no-repeat; }',
       '.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: .5cm; }',
-      '.kpis div { border-left: 4px solid var(--primary); padding: .3cm .5cm; }',
+      '.kpis div { border-left: 4px solid var(--primary, #1f3a5f); padding: .3cm .5cm; }',
       '.kpis strong { display: block; font-size: 20pt; }',
-      '#production { width: 100%; height: 9cm; }',
+      '.chart { position: relative; height: 9cm; }',
+      'footer { margin-top: auto; font-size: 9pt; color: var(--btnSecondary, #888); }',
       '',
     ].join('\n'),
   );
@@ -179,8 +182,8 @@ export function initTemplateDir(dir: string, input: { templateName: string; temp
       "var months = suntropy.monthly('production') || [];",
       "new Chart(document.getElementById('production'), {",
       "  type: 'bar',",
-      "  data: { labels: ['E','F','M','A','M','J','J','A','S','O','N','D'], datasets: [{ label: 'kWh', data: months, backgroundColor: suntropy.palette && suntropy.palette.primary }] },",
-      '  options: { animation: false, plugins: { legend: { display: false } } },',
+      "  data: { labels: ['E','F','M','A','M','J','J','A','S','O','N','D'], datasets: [{ label: 'kWh', data: months, backgroundColor: (suntropy.palette && suntropy.palette.primary) || '#1f3a5f' }] },",
+      '  options: { animation: false, maintainAspectRatio: false, plugins: { legend: { display: false } } },',
       '});',
       'done();',
       '',
@@ -237,7 +240,6 @@ export function planPush(local: LocalTemplate, remote: TemplateView, opts: { pru
 
   const byUuid = new Map(remote.pages.map((page) => [page.uuid, page]));
   const listed = new Set<string>();
-  let added = false;
   local.pages.forEach(({ entry, content }, localIndex) => {
     if (!isHtmlEntry(entry)) {
       if (!byUuid.has(entry.uuid)) throw bad(`${MANIFEST}: page ${entry.uuid} (${entry.kind}) is not on the server any more. Remove it from pages.`);
@@ -248,7 +250,6 @@ export function planPush(local: LocalTemplate, remote: TemplateView, opts: { pru
     if (!current) {
       if (entry.uuid) warnings.push(`Page ${entry.uuid} (${entry.dir}) is not on the server: it is added as a new page.`);
       actions.push({ action: 'add-page', dir: entry.dir, localIndex });
-      added = true;
       return;
     }
     listed.add(current.uuid);
@@ -264,9 +265,15 @@ export function planPush(local: LocalTemplate, remote: TemplateView, opts: { pru
     if (opts.prune && page.kind === 'html') actions.push({ action: 'remove-page', uuid: page.uuid });
     else warnings.push(`Page ${page.index + 1} (${page.uuid}, ${page.kind}) is on the server but not in ${MANIFEST}: it stays${page.kind === 'html' ? ' (pass --prune to delete it)' : ''}, after the listed pages.`);
   }
+  // The server appends new pages at the end: reorder only if that is not the order of template.json.
   const kept = leftovers.filter((page) => !(opts.prune && page.kind === 'html'));
-  const listedOrder = local.pages.map(({ entry }) => entry.uuid).filter((uuid): uuid is string => !!uuid && byUuid.has(uuid));
-  const remoteOrder = remote.pages.map((page) => page.uuid).filter((uuid) => listed.has(uuid) || kept.some((page) => page.uuid === uuid));
-  if (added || JSON.stringify([...listedOrder, ...kept.map((p) => p.uuid)]) !== JSON.stringify(remoteOrder)) actions.push({ action: 'reorder' });
+  const keptIds = new Set(kept.map((page) => page.uuid));
+  const key = (entry: PageEntry, index: number) => (entry.uuid && byUuid.has(entry.uuid) ? entry.uuid : `new:${index}`);
+  const desired = [...local.pages.map(({ entry }, index) => key(entry, index)), ...kept.map((page) => page.uuid)];
+  const afterWrites = [
+    ...remote.pages.map((page) => page.uuid).filter((uuid) => listed.has(uuid) || keptIds.has(uuid)),
+    ...actions.flatMap((step) => (step.action === 'add-page' ? [`new:${step.localIndex}`] : [])),
+  ];
+  if (JSON.stringify(desired) !== JSON.stringify(afterWrites)) actions.push({ action: 'reorder' });
   return { actions, warnings };
 }

@@ -6,7 +6,7 @@ import { TEMPLATES } from '../../api/ops/settings.js';
 import { STUDIES } from '../../api/ops/studies.js';
 import { HTML_TEMPLATES } from '../../api/ops/templates.js';
 import { output, outputError, type OutputOptions } from '../../output.js';
-import { LANGUAGES, TEMPLATE_TYPES, resolvePath, summarize, validatePages, type HtmlContent, type Issue, type TemplateView } from '../../templates/html.js';
+import { LANGUAGES, SHEET, TEMPLATE_TYPES, resolvePath, summarize, validatePages, type HtmlContent, type Issue, type TemplateView } from '../../templates/html.js';
 import { initTemplateDir, isHtmlEntry, planPush, readTemplateDir, writeManifest, writeTemplateDir, type LocalTemplate } from '../../templates/workdir.js';
 import { runPdfJob } from '../studies/pdf.js';
 
@@ -144,7 +144,8 @@ export function registerTemplatesCommands(program: Command): void {
     .summary('Start a template folder with one example page')
     .description(
       'Writes a template folder to edit locally: template.json plus pages/01-cover/{page.html,style.css,script.js}, an example page that ' +
-        'prints a parameter, two formulas and a monthly chart. Edit it, add pages (a folder each, listed in template.json), then ' +
+        'prints a parameter, two formulas, a monthly chart and the page number. Pass --landscape now if the sheets are landscape (or set "landscape" in template.json). ' +
+        'Edit it, add pages (a folder each, any name, listed in template.json), then ' +
         '`templates validate` and `templates create --dir`. Nothing is sent to the server.',
     )
     .requiredOption('--dir <folder>', 'Folder to create')
@@ -164,8 +165,9 @@ export function registerTemplatesCommands(program: Command): void {
     .command('pull <templateId>')
     .summary('Download a template as a folder of html, css and js files')
     .description(
-      'Writes the template to --dir: template.json (name, type, orientation, language and the pages in order) and one folder per HTML page ' +
-        'with page.html, style.css and script.js. Pages built in the editor are listed in template.json by uuid and kind so they keep their place. ' +
+      'Writes the template to --dir: template.json (name, type, orientation, language if it has one, and the pages in order) and one folder per HTML page ' +
+        'with page.html, style.css and script.js, named pages/NN-<start of the uuid>. Pages built in the editor are listed in template.json by uuid and kind so they keep their place. ' +
+        'To check that the server has the files of another folder, use `templates push <templateId> --dir <folder> --dry-run` (0 changes) rather than diff. ' +
         'Edit the files and send them back with `templates push <templateId> --dir <folder>`.',
     )
     .requiredOption('--dir <folder>', 'Folder to write')
@@ -198,16 +200,30 @@ export function registerTemplatesCommands(program: Command): void {
       run(templates, async (global) => {
         let type: string = opts.type;
         let pages: HtmlContent[];
+        let landscape = false;
         if (opts.dir) {
           const local = readTemplateDir(opts.dir);
           type = local.manifest.templateIdentifier;
+          landscape = !!local.manifest.landscape;
           pages = htmlPagesOf(local);
         } else {
           pages = [pageFromOptions(opts)];
         }
         const issues = validatePages(type, pages);
         const errors = issues.filter((issue) => issue.level === 'error').length;
-        output({ templateIdentifier: type, pages: pages.length, valid: errors === 0, errors, warnings: issues.length - errors, issues }, global);
+        output(
+          {
+            templateIdentifier: type,
+            orientation: landscape ? 'landscape' : 'portrait',
+            sheet: landscape ? SHEET.landscape : SHEET.portrait,
+            pages: pages.length,
+            valid: errors === 0,
+            errors,
+            warnings: issues.length - errors,
+            issues,
+          },
+          global,
+        );
         if (errors) process.exitCode = 1;
         return undefined;
       })(),

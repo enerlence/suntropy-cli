@@ -63,6 +63,17 @@ test('catalogue search puts the phrase in the label first', () => {
   assert.deepEqual(searchFormulas('noSuchType'), []);
 });
 
+test('catalogue search: words in the label, installer synonyms, no repeated tokens', () => {
+  const top = (q: string, n = 3) => searchFormulas('solarStudy', { search: q }).slice(0, n).map((f) => f.token);
+  assert.ok(top('ahorro anual').includes('&{ANNUAL_ECONOMIC_SAVING}'));
+  assert.equal(top('inversión presupuesto')[0], '&{TOTAL_PVPO_COST}');
+  assert.ok(top('retorno inversión').includes('&{ROUNDED_VALUE_ROI}'));
+  for (const q of ['co2', 'árboles', 'tarifa']) {
+    const tokens = searchFormulas('solarStudy', { search: q }).map((f) => f.token);
+    assert.equal(new Set(tokens).size, tokens.length, q);
+  }
+});
+
 test('data: paths resolve like the renderer, curves are summarised', () => {
   const study = { clientDetails: { identifier: 'Ana' }, surfaces: [{ peakPower: 3 }, { peakPower: 4 }], production: { days: Array(365).fill({}) } };
   assert.equal(resolvePath(study, 'clientDetails.identifier'), 'Ana');
@@ -104,6 +115,18 @@ test('pull + push plan: replace what changed, add pages without uuid, keep edito
     { action: 'replace-page', uuid: 'p-html', dir: pageDir },
     { action: 'reorder' },
   ]);
+});
+
+test('push plan: a page appended at the end needs no reorder; one in the middle does', () => {
+  const dir = join(tmp(), 'tpl');
+  const remote = templateView(RAW, true);
+  const manifest = writeTemplateDir(dir, remote);
+  mkdirSync(join(dir, 'pages/new'), { recursive: true });
+  writeFileSync(join(dir, 'pages/new/page.html'), '<p>x</p>');
+  writeFileSync(join(dir, 'template.json'), JSON.stringify({ ...manifest, pages: [...manifest.pages, { dir: 'pages/new' }] }));
+  assert.deepEqual(planPush(readTemplateDir(dir), remote).actions, [{ action: 'add-page', dir: 'pages/new', localIndex: 2 }]);
+  writeFileSync(join(dir, 'template.json'), JSON.stringify({ ...manifest, pages: [manifest.pages[0], { dir: 'pages/new' }, manifest.pages[1]] }));
+  assert.deepEqual(planPush(readTemplateDir(dir), remote).actions.map((a) => a.action), ['add-page', 'reorder']);
 });
 
 test('push plan: pages left out stay unless --prune; editor pages need --convert', () => {
@@ -313,16 +336,10 @@ test('templates push: sends only what changed and saves the new page uuids in te
     assert.equal(r.code, 0, r.stderr + r.stdout);
     assert.deepEqual(
       srv.requests.map((q) => `${q.method} ${new URL(q.url, 'http://x').pathname}`),
-      [
-        `GET /api/v2/templates/${ID}`,
-        `POST /api/v2/templates/${ID}/pages`,
-        `GET /api/v2/templates/${ID}`,
-        `PUT /api/v2/templates/${ID}/pages`,
-        `GET /api/v2/templates/${ID}`,
-      ],
+      // A page added at the end is already in place: no reorder.
+      [`GET /api/v2/templates/${ID}`, `POST /api/v2/templates/${ID}/pages`, `GET /api/v2/templates/${ID}`],
     );
-    assert.deepEqual(srv.requests[3].body, { order: ['p-html', 'p-layout', 'p-new'] });
-    assert.equal(JSON.parse(r.stdout).changes, 2);
+    assert.equal(JSON.parse(r.stdout).changes, 1);
     assert.equal(JSON.parse(readFileSync(join(dir, 'template.json'), 'utf-8')).pages[2].uuid, 'p-new');
   } finally {
     await srv.close();
