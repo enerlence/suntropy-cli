@@ -25,7 +25,10 @@ import {
 const TERMINAL_CAMPAIGN_STATES = new Set(['completed', 'failed', 'canceled']);
 
 const CAMPAIGN_LIST_FIELDS =
-  'idCampaign,name,state,source,totalLeads,maxLeads,leadsCompletionPercentage,creationTimestamp';
+  'idCampaign,name,state,source,tags,totalLeads,maxLeads,leadsCompletionPercentage,creationTimestamp';
+
+/** `a, b,,c` → ['a','b','c']: lo normaliza del todo el servidor. */
+const splitTags = (value: string): string[] => value.split(',').map((t) => t.trim()).filter(Boolean);
 
 /**
  * --credit-limit <n> | --no-credit-limit | nothing.
@@ -212,24 +215,75 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
       'List campaigns, newest first.\n' +
         'Examples:\n' +
         '  suntropy satvolt campaigns list --state completed,inProgress\n' +
-        '  suntropy satvolt campaigns list --search "Alcobendas" --format human',
+        '  suntropy satvolt campaigns list --search "Alcobendas" --format human\n' +
+        '  suntropy satvolt campaigns list --tag sonda          (any of: --tag sonda,completo)',
     )
     .option('--limit <n>', 'Max results (max 200)', '50')
     .option('--offset <n>', 'Skip results', '0')
     .option('--search <text>', 'Match name, region or input address')
     .option('--state <states>', 'Comma-separated campaign states (see: satvolt catalog states)')
     .option('--source <source>', 'maps | excel | campaign')
+    .option('--tag <tags>', 'Only campaigns with any of these comma-separated tags (see: satvolt campaigns tags)')
     .action(async (opts) => {
       const global = getGlobalOpts(campaigns);
       try {
         const client = satvoltClient(global);
         const page = await call(client, 'get', '/campaigns', {
-          params: { limit: opts.limit, offset: opts.offset, search: opts.search, state: opts.state, source: opts.source },
+          params: {
+            limit: opts.limit,
+            offset: opts.offset,
+            search: opts.search,
+            state: opts.state,
+            source: opts.source,
+            tag: opts.tag ? splitTags(opts.tag).join(',') : undefined,
+          },
         });
+        if (global.format !== 'json') {
+          for (const c of page.items ?? []) if (Array.isArray(c.tags)) c.tags = c.tags.join(',');
+        }
         const outOpts = { ...global, fields: global.fields ?? (global.format !== 'json' ? CAMPAIGN_LIST_FIELDS : undefined) };
         // CSV: solo las filas (el sobre paginado no se puede aplanar).
         if (outOpts.format === 'csv') output(page.items, outOpts);
         else outputPaginated(page.items, page.total, page.limit, page.offset, outOpts);
+      } catch (err) {
+        outputError(satvoltError(err));
+      }
+    });
+
+  // --- tags ---
+  campaigns
+    .command('tags')
+    .description('Tags in use in your campaigns, with how many campaigns have each one.')
+    .action(async () => {
+      const global = getGlobalOpts(campaigns);
+      try {
+        output(await call(satvoltClient(global), 'get', '/campaigns/tags'), global);
+      } catch (err) {
+        outputError(satvoltError(err));
+      }
+    });
+
+  // --- tag ---
+  campaigns
+    .command('tag <campaignId> [tags...]')
+    .summary('Replace the tags of a campaign.')
+    .description(
+      'Replace the tags of a campaign (free text: lower-cased, at most 10 of 30 characters).\n' +
+        'Campaigns created from a template inherit its tags; this changes them afterwards.\n' +
+        'Examples:\n' +
+        '  suntropy satvolt campaigns tag 155 sonda\n' +
+        '  suntropy satvolt campaigns tag 47 completo greenvolt\n' +
+        '  suntropy satvolt campaigns tag 47 --clear',
+    )
+    .option('--clear', 'Remove every tag')
+    .action(async (campaignId, tags: string[], opts) => {
+      const global = getGlobalOpts(campaigns);
+      try {
+        const id = parseId(campaignId, 'campaignId');
+        const list = (tags ?? []).flatMap(splitTags);
+        if (!opts.clear && list.length === 0) throw new Error('Pass at least one tag, or --clear to remove them');
+        if (opts.clear && list.length) throw new Error('Use either tags or --clear, not both');
+        output(await call(satvoltClient(global), 'patch', `/campaigns/${id}/tags`, { data: { tags: list } }), global);
       } catch (err) {
         outputError(satvoltError(err));
       }
@@ -306,6 +360,8 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
         'The export tables come along too: those of the template\'s source campaign, or of\n' +
         'the --from-campaign one, are copied into the new campaign (`exportTables` in the\n' +
         'response). A template saved without a source campaign brings none (see `warnings`).\n' +
+        'Tags: the campaign inherits the tags of the template (or of the --from-campaign one)\n' +
+        'and keeps the template id (`sourceTemplateId`); --tags adds more.\n' +
         '  suntropy satvolt campaigns create --name "Sonda Huévar" --template "Greenvolt industria" \\\n' +
         '    --circle 37.3509,-6.2757 --radius 5000 --max-leads 50',
     )
@@ -330,6 +386,7 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
     .option('--address <text>', 'Reference address shown in the web app')
     .option('--region <text>', 'Region shown in the web app')
     .option('--start', 'Start the pipeline right after creating it (spends credits)')
+    .option('--tags <list>', 'Comma-separated tags, added to those inherited from the template or source campaign')
     .option('--data <json>', 'Full request body (JSON, @file or -); flags override its fields');
   addParcelOptions(campaigns.commands[campaigns.commands.length - 1])
     .action(async (opts) => {
@@ -343,6 +400,7 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
         if (opts.template && opts.fromCampaign) throw new Error('Use either --template or --from-campaign, not both');
         if (opts.template) body.templateId = opts.template;
         if (opts.fromCampaign) body.fromCampaignId = parseId(opts.fromCampaign, '--from-campaign');
+        if (opts.tags !== undefined) body.tags = splitTags(opts.tags);
         if (opts.description !== undefined) body.description = opts.description;
         if (opts.searchQuery) body.searchQuery = opts.searchQuery;
         if (opts.maxLeads !== undefined) body.maxLeads = parseIntOption(opts.maxLeads, '--max-leads');
@@ -566,6 +624,7 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
     .option('--region <text>', 'Region of the leads (also biases the geocoding)')
     .option('--description <text>', 'Natural language description of the configuration')
     .option('--start', 'Start the pipeline right after creating it (spends credits)')
+    .option('--tags <list>', 'Comma-separated tags, added to those inherited from the template or source campaign')
     .action(async (file, opts) => {
       const global = getGlobalOpts(campaigns);
       try {
@@ -593,6 +652,7 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
           geocoding: geocodeColumns ? { enabled: true, columns: geocodeColumns } : undefined,
           templateId: opts.template,
           fromCampaignId: opts.fromCampaign ? parseId(opts.fromCampaign, '--from-campaign') : undefined,
+          tags: opts.tags !== undefined ? splitTags(opts.tags) : undefined,
           steps: opts.steps ? readJsonArg(opts.steps, '--steps') : undefined,
           maxLeads: opts.maxLeads !== undefined ? parseIntOption(opts.maxLeads, '--max-leads') : undefined,
           creditLimit: creditLimitFromOpts(opts),
@@ -645,6 +705,7 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
     .option('--credit-limit <n>', 'Spend ceiling in credits (default: 100000)')
     .option('--no-credit-limit', 'No spend ceiling')
     .option('--start', 'Run the whole pipeline right away instead of step by step (spends credits)')
+    .option('--tags <list>', 'Comma-separated tags, added to those inherited from the template or source campaign')
     .action(async (opts) => {
       const global = getGlobalOpts(campaigns);
       try {
@@ -656,6 +717,7 @@ export function registerSatvoltCampaignCommands(satvolt: Command): void {
         if (opts.template) body.templateId = opts.template;
         if (opts.fromCampaign) body.fromCampaignId = parseId(opts.fromCampaign, '--from-campaign');
         if (opts.steps) body.steps = readJsonArg(opts.steps, '--steps');
+        if (opts.tags !== undefined) body.tags = splitTags(opts.tags);
         if (opts.geocode === false) body.geocode = false;
         const creditLimit = creditLimitFromOpts(opts);
         if (creditLimit !== undefined) body.creditLimit = creditLimit;

@@ -86,11 +86,15 @@ Una plantilla guarda todo lo que define una campaña salvo el nombre y el área:
 
 `TEMPLATE_NAME_TAKEN` (409) significa que ya existe una plantilla con ese nombre.
 
+**Etiquetas.** `templates create/patch --tags sonda,greenvolt` pone etiquetas libres a la plantilla (se guardan en minúsculas, hasta 10 de 30 caracteres; si no, `TAGS_INVALID`). `patch --tags ""` las quita y `update` sin `tags` las conserva. Cada campaña creada desde la plantilla hereda sus etiquetas y guarda el id de la plantilla en `sourceTemplateId`. Si la campaña se crea con `--from-campaign`, hereda las de la campaña de origen. Con `--tags` en `campaigns create`, `create-from-excel` o `create-from-leads` se añaden más.
+
 ## Campañas (`campaigns`)
 
 | Comando | Qué hace |
 |---|---|
-| `campaigns list [--state a,b] [--search t] [--source maps\|excel\|campaign] [--limit/--offset]` | Lista, las más recientes primero |
+| `campaigns list [--state a,b] [--search t] [--source maps\|excel\|campaign] [--tag a,b] [--limit/--offset]` | Lista, las más recientes primero. `--tag` deja las que tienen alguna de esas etiquetas |
+| `campaigns tags` | Etiquetas en uso y cuántas campañas tiene cada una |
+| `campaigns tag <id> <etiqueta…> \| --clear` | Sustituye las etiquetas de la campaña (p. ej. `campaigns tag 47 completo`) |
 | `campaigns get <id>` | Detalle: área, leads por estado, `sectorSearch`, `executionMode`, `sectorProgress`, créditos frente al techo (`credits`, `creditLimit`, `pauseReason`), objetivos (`limits`) y configuración. Con `--format human`: "Sector delivery: N of M sectors done · X in progress · Y waiting (K at a time)" y una línea por objetivo ("Goal completedLeads: 120 of 200 leads (60%)") |
 | `campaigns create --name N <área> [base] [opciones]` | Crea una campaña de Maps en cola (`--start` la arranca); con `--lead-source cadastral_parcels` o cualquier `--parcel-*`, un lead por parcela catastral. `--credit-limit <n>` / `--no-credit-limit` cambian su techo de gasto (por defecto 100.000 créditos); `--limit key=valor` (repetible) fija objetivos; `--execution-mode sectors\|full` y `--sectors-in-flight N` el modo de entrega |
 | `campaigns estimate <área> [--template t \| --from-campaign id] [--business-groups ids] [--search-query t] [--sample n] [--offset n]` | Cuántos negocios encontraría la campaña (mínimo), tipos dominantes y muestra, sin crear nada ni gastar créditos. Para iterar los filtros antes de `create`. Con los flags de parcelas, cuántas parcelas serían leads (`parcels.estimated`), rechazos de la muestra, `estimatedSweepCredits` y una muestra de parcelas; tarda 20–60 s |
