@@ -8,6 +8,7 @@ import { registerCurvesCommands } from './commands/curves/index.js';
 import { registerConsumptionCommands } from './commands/consumption/index.js';
 import { registerSolarformCommands } from './commands/solarform/index.js';
 import { registerProjectsCommands } from './commands/projects/index.js';
+import { registerScheduledTasksCommands } from './commands/scheduled-tasks/index.js';
 import { registerPPACommands } from './commands/ppa/index.js';
 import { registerShareableCommands } from './commands/shareables/index.js';
 import { registerTemplatesCommands } from './commands/templates/index.js';
@@ -51,6 +52,7 @@ export function createProgram(): Command {
   registerConsumptionCommands(program);
   registerSolarformCommands(program);
   registerProjectsCommands(program);
+  registerScheduledTasksCommands(program);
   registerPPACommands(program);
   registerShareableCommands(program);
   registerTemplatesCommands(program);

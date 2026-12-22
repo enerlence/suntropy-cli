@@ -157,6 +157,7 @@ Con una clave `sun_` responden `V2_KEY_NOT_SUPPORTED` antes de llamar.
 | `config solarform advanced init-default` | POST `/solar/solar-form/config/default/advanced/:clientUid` (cabecera `suntropy-auth`) | Superadministración sobre otro tenant |
 | `solarform statistics --create` | POST `/solar/solar-form/solar-form-statistics?statsId` | Telemetría anónima del widget |
 | `solarform statistics --update` | PUT `/solar/solar-form/solar-form-statistics` | Ídem, y el tenant sale del body |
+| `scheduled-tasks *` | `/solar/api/alexandria-scheduled-tasks…` | La tarea se ejecuta con la identidad de su dueño, y una clave no es una persona |
 
 Sin llamadas HTTP (iguales con cualquier credencial): `curves *`, `config set|get|list|create-profile|use`, `studies init|validate|set name|market|client|prices|phase|economics|data|add surface|remove surface|add-comment` y `command-profile`.
 
