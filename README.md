@@ -59,10 +59,11 @@ of what a key creates (`api-key:gateway-<id>`), no password hash in shareables,
 no `client` record in the theme, no private projects of people with a key, and
 `--credit-amount` ignored with a key (the licence decides the credits).
 
-- Three commands stay on v1 and stop with `V2_KEY_NOT_SUPPORTED` when run with a
+- These commands stay on v1 and stop with `V2_KEY_NOT_SUPPORTED` when run with a
   `sun_` key: `config solarform advanced init-default` (superadmin, acts on
-  another account) and `solarform statistics --create|--update` (anonymous
-  widget telemetry).
+  another account), `solarform statistics --create|--update` (anonymous
+  widget telemetry) and `scheduled-tasks` (a task runs as a person, and a key is
+  not one).
 - A v2 error is printed on stderr with the gateway's `code`, `message` and
   `status` (e.g. `{"error":true,"code":"INSUFFICIENT_SCOPE",…}`); stdout stays
   empty, as with v1.
@@ -432,6 +433,30 @@ Only the owner or an account admin can change a project or its files. `download`
 never overwrites: a name already in the folder gets ` (2)`, ` (3)`… and file names
 are stripped of any path. Note that an API key acts as its own user (`api-key:<n>`),
 so it sees the shared projects and the private ones created with that same key.
+
+### `suntropy scheduled-tasks` - Alexandria Scheduled Tasks
+
+Instructions Alexandria carries out on her own, every so often. Each run opens a
+conversation of the user who owns the task, with their identity and their usage. Only
+the owner sees and manages a task (at most 20), with a user session: API keys are refused.
+
+```bash
+suntropy scheduled-tasks list
+suntropy scheduled-tasks get <id>
+suntropy scheduled-tasks create --name "Resumen de estudios" \
+  --instructions "Resume los estudios creados la última semana" \
+  --frequency weekly --weekdays mon --time 08:00 --timezone Europe/Madrid
+suntropy scheduled-tasks create --name "Plantas" --instructions-file ./tarea.md --frequency hourly --every 6 --time 08:00
+suntropy scheduled-tasks update <id> --time 09:30       # only the flags you pass
+suntropy scheduled-tasks pause|resume|delete <id>
+suntropy scheduled-tasks run <id>                       # now; the schedule does not change
+suntropy scheduled-tasks runs <id> [--limit 20]         # history, with the chatUid of each conversation
+```
+
+`--time` is local to `--timezone` and survives clock changes; `nextRunAt` is printed in
+UTC. `--month-day 31` runs on the last day of shorter months. With no Alexandria usage
+left the run is skipped (`SKIPPED_USAGE`), the owner gets an email and the task stays
+active. An unattended run can pause or change tasks, but not create or launch them.
 
 ### `suntropy studies pdf` - Study PDF
 
