@@ -5,7 +5,7 @@ import { homedir } from 'os';
 import { dirname, join } from 'path';
 import { loadConfig } from '../../config.js';
 import { output, type OutputOptions } from '../../output.js';
-import { MONITORING_MCP_PATH, profileNameOf, resolveGateway } from '../../connect/gateway.js';
+import { DEFAULT_GATEWAY, MONITORING_MCP_PATH, profileNameOf, resolveGateway } from '../../connect/gateway.js';
 
 /**
  * `suntropy mcp add --client …`: da de alta el MCP de Suntropy Connect en el
@@ -20,6 +20,9 @@ const CLIENTS = ['claude-code', 'codex', 'cursor', 'claude-ai', 'chatgpt'] as co
 type Client = (typeof CLIENTS)[number];
 
 const BRANDS = ['huawei', 'goodwe', 'sungrow', 'deye', 'solis', 'enphase', 'growatt', 'fronius'];
+
+/** El plugin oficial de Suntropy Connect Monitoring en el directorio de ChatGPT. */
+const CHATGPT_PLUGIN = 'https://chatgpt.com/plugins/plugin_asdk_app_6b0148a197688191a515e41dae1beddb';
 
 function rootOf(cmd: Command): Command {
   let root = cmd;
@@ -50,7 +53,8 @@ export function registerMcpCommands(program: Command): void {
       'Añade el MCP de Suntropy Connect (monitorización de inversores) a un cliente de IA.\n' +
         '  claude-code, codex: ejecuta su `mcp add` (o lo imprime con --print o si no está instalado).\n' +
         '  cursor:             lo escribe en ~/.cursor/mcp.json (o .cursor/mcp.json con --scope project).\n' +
-        '  claude-ai, chatgpt: devuelve los pasos y la URL (se configuran en su web).\n' +
+        '  claude-ai, chatgpt: devuelve el enlace y los pasos (se configuran en su web).\n' +
+        '                      chatgpt usa el plugin oficial; con --brand, un conector personalizado.\n' +
         'El cliente pide el login de Suntropy la primera vez que lo usa.\n' +
         'Ej.: suntropy mcp add --client claude-code',
     )
@@ -162,6 +166,21 @@ function addFor(client: Client, o: AddOpts): Record<string, unknown> {
       };
     }
     case 'chatgpt': {
+      // El plugin es el MCP de todas las cuentas en el gateway de producción. Una
+      // marca, otra --url u otro gateway son servidores que el plugin no cubre.
+      if (o.url === `${DEFAULT_GATEWAY}${MONITORING_MCP_PATH}`) {
+        return {
+          client,
+          url: o.url,
+          installed: false,
+          installLink: CHATGPT_PLUGIN,
+          steps: [
+            `Abre ${CHATGPT_PLUGIN} (plugin oficial de Suntropy Connect Monitoring) y añádelo a ChatGPT.`,
+            'Inicia sesión con tu cuenta de Suntropy para aprobar el acceso.',
+            'El plugin lee todas las cuentas de monitorización conectadas. Para una sola marca, repite con --brand <marca>.',
+          ],
+        };
+      }
       return {
         client,
         url: o.url,
