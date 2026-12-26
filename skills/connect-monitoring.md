@@ -208,10 +208,10 @@ suntropy mcp add --client claude-code   # ejecuta `claude mcp add --transport ht
 suntropy mcp add --client codex         # `codex mcp add … --url …`; luego `codex mcp login suntropy-connect`
 suntropy mcp add --client cursor        # escribe ~/.cursor/mcp.json; luego Settings > MCP > login
 suntropy mcp add --client claude-ai     # enlace que abre el alta del conector en Claude, ya relleno
-suntropy mcp add --client chatgpt       # pasos (modo desarrollador, plan de pago)
+suntropy mcp add --client chatgpt       # enlace al plugin oficial de ChatGPT y pasos
 ```
 
-`--print` devuelve el comando o la configuración sin tocar nada; `--brand huawei` añade el MCP de una sola marca. El cliente pide el login de Suntropy la primera vez que lo usa.
+`--print` devuelve el comando o la configuración sin tocar nada; `--brand huawei` añade el MCP de una sola marca (en ChatGPT, como conector personalizado con modo desarrollador y plan de pago: el plugin oficial lee todas las cuentas). El cliente pide el login de Suntropy la primera vez que lo usa.
 
 ## Referencia rápida
 

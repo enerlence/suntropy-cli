@@ -473,6 +473,17 @@ describe('mcp add', () => {
     assert.ok(b.json.steps.some((s: string) => s.includes(`${gw.url}/monitoring/mcp`)));
   });
 
+  it('chatgpt: plugin oficial para todas las cuentas y conector personalizado para una marca', async () => {
+    const env = { SUNTROPY_CONNECT_GATEWAY: 'https://connect-gateway.suntropy.ai' };
+    const todas = await cli(['mcp', 'add', '--client', 'chatgpt'], { env });
+    assert.equal(todas.json.installLink, 'https://chatgpt.com/plugins/plugin_asdk_app_6b0148a197688191a515e41dae1beddb');
+    assert.ok(!todas.json.steps.some((s: string) => /modo desarrollador/.test(s)));
+    const marca = await cli(['mcp', 'add', '--client', 'chatgpt', '--brand', 'huawei'], { env });
+    assert.equal(marca.json.installLink, undefined);
+    assert.equal(marca.json.settingsLink, 'https://chatgpt.com/#settings/Connectors');
+    assert.ok(marca.json.steps.some((s: string) => s.includes('https://connect-gateway.suntropy.ai/huawei/mcp')));
+  });
+
   it('cliente desconocido', async () => {
     const r = await cli(['mcp', 'add', '--client', 'vim']);
     assert.equal(r.code, 1);

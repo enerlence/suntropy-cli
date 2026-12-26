@@ -823,7 +823,7 @@ suntropy mcp add --client claude-code     # ejecuta `claude mcp add --transport 
 suntropy mcp add --client codex           # `codex mcp add … --url …` y luego `codex mcp login`
 suntropy mcp add --client cursor          # escribe ~/.cursor/mcp.json
 suntropy mcp add --client claude-ai       # enlace de alta del conector y pasos
-suntropy mcp add --client chatgpt         # pasos (modo desarrollador)
+suntropy mcp add --client chatgpt         # enlace al plugin oficial y pasos (con --brand, conector personalizado)
 # --print para no tocar nada; --brand huawei para el MCP de una sola marca
 ```
 
